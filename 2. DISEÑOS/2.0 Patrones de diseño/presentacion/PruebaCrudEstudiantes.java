@@ -102,8 +102,11 @@ public class PruebaCrudEstudiantes {
             System.out.print("Ingrese nueva Edad: ");
             int nuevaEdad = Integer.parseInt(scanner.nextLine()); // Conversión a int
 
-            control.actualizarEstudiante(id, nuevoNombre, nuevaEdad);
-            System.out.println("[OK] Datos actualizados correctamente manteniendo el ID " + id + ".");
+            if (control.actualizarEstudiante(id, nuevoNombre, nuevaEdad)) {
+                System.out.println("[OK] Datos actualizados correctamente manteniendo el ID " + id + ".");
+            } else {
+                System.out.println("[!] No existe un estudiante con ID " + id + ".");
+            }
             
         } catch (NumberFormatException e) {
             System.out.println("[ERROR DE VALIDACIÓN]: La edad debe ser un número entero.");
@@ -119,8 +122,11 @@ public class PruebaCrudEstudiantes {
             System.out.print("Ingrese el ID del estudiante a eliminar: ");
             String id = scanner.nextLine();
 
-            control.eliminarEstudiante(id);
-            System.out.println("[OK] Estudiante eliminado correctamente.");
+            if (control.eliminarEstudiante(id)) {
+                System.out.println("[OK] Estudiante eliminado correctamente.");
+            } else {
+                System.out.println("[!] No existe un estudiante con ID " + id + ".");
+            }
         } catch (Exception ex) {
             System.out.println("[ERROR]: " + ex.getMessage());
         }

@@ -27,6 +27,9 @@ public class ControlEstudiante {
     // RF-01
     public void agregarEstudiante(String id, String nombre, int edad) throws Exception {
         validarDatos(id, nombre, edad);
+        if (repositorio.existe(id)) {
+            throw new Exception("Ya existe un estudiante con el ID " + id + ".");
+        }
         Estudiante nuevo = new Estudiante(id, nombre, edad);
         repositorio.guardar(nuevo);
     }
@@ -49,5 +52,9 @@ public class ControlEstudiante {
     // RF-04
     public List<Estudiante> listarTodos() {
         return repositorio.listarTodos();
+    }
+
+    public boolean existeEstudiante(String id) {
+        return repositorio.existe(id);
     }
 }

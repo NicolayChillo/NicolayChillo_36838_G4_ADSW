@@ -28,4 +28,8 @@ public class RepositorioEstudiante {
     public List<Estudiante> listarTodos() {
         return new ArrayList<>(listaEstudiantes);
     }
+
+    public boolean existe(String id) {
+        return listaEstudiantes.stream().anyMatch(e -> e.getId().equals(id));
+    }
 }
