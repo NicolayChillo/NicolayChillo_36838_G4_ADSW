@@ -19,6 +19,15 @@ public class Estudiante {
         this.carrera = carrera;
     }
 
+    /**
+     * Constructor de compatibilidad con la version MVC + Repositorio (2.0),
+     * que no manejaba carreras. Asigna la carrera por defecto para que la
+     * referencia Flyweight nunca sea nula.
+     */
+    public Estudiante(String id, String nombre, int edad) {
+        this(id, nombre, edad, FabricaCarreras.obtenerCarrera("SOF"));
+    }
+
     // Getters y Setters
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }

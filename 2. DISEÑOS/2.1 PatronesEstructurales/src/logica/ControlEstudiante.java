@@ -17,10 +17,21 @@ import java.util.List;
  *   los estudiantes de una misma carrera comparten un solo objeto Carrera.
  */
 public class ControlEstudiante {
+    /** Carrera usada por la API de compatibilidad cuando no se especifica una. */
+    private static final String CARRERA_POR_DEFECTO = "SOF";
+
     private final IRepositorioEstudiante repositorio;
 
     public ControlEstudiante(Rol rol) {
         this.repositorio = new ProxyRepositorioEstudiante(rol);
+    }
+
+    /**
+     * Constructor de compatibilidad con la version MVC + Repositorio (2.0).
+     * Si no se indica rol, se asume ADMINISTRADOR.
+     */
+    public ControlEstudiante() {
+        this(Rol.ADMINISTRADOR);
     }
 
     // RF-05: Validacion de datos obligatorios
@@ -46,11 +57,26 @@ public class ControlEstudiante {
         repositorio.guardar(new Estudiante(id, nombre, edad, carrera));
     }
 
+    // Compatibilidad con la API MVC + Repositorio (2.0): sin codigo de carrera.
+    public void agregarEstudiante(String id, String nombre, int edad) throws Exception {
+        agregarEstudiante(id, nombre, edad, CARRERA_POR_DEFECTO);
+    }
+
     // RF-02
     public boolean actualizarEstudiante(String id, String nombre, int edad, String codigoCarrera) throws Exception {
         validarDatos(id, nombre, edad);
         Carrera carrera = FabricaCarreras.obtenerCarrera(codigoCarrera);
         return repositorio.actualizar(new Estudiante(id, nombre, edad, carrera));
+    }
+
+    // Compatibilidad con la API MVC + Repositorio (2.0): conserva la carrera actual.
+    public boolean actualizarEstudiante(String id, String nombre, int edad) throws Exception {
+        String codigoCarrera = repositorio.listarTodos().stream()
+                .filter(e -> e.getId().equals(id))
+                .map(e -> e.getCarrera().getCodigo())
+                .findFirst()
+                .orElse(CARRERA_POR_DEFECTO);
+        return actualizarEstudiante(id, nombre, edad, codigoCarrera);
     }
 
     // RF-03
