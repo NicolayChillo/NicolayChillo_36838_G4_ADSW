@@ -105,7 +105,7 @@ public class PanelFlyweight extends JPanel {
         List<Estudiante> lista = control.listarTodos();
         for (Estudiante e : lista) {
             modeloEstudiante.addRow(new Object[]{
-                    e.getNombre() + " (" + e.getId() + ")",
+                    e.getNombreCompleto() + " (" + e.getId() + ")",
                     e.getCarrera().getCodigo() + " – " + e.getCarrera().getNombre(),
                     "@" + Integer.toHexString(System.identityHashCode(e.getCarrera()))
             });

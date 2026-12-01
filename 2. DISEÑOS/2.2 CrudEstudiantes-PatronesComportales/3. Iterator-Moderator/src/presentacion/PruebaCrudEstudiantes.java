@@ -82,22 +82,35 @@ public class PruebaCrudEstudiantes {
         try {
             System.out.print("Ingrese ID: ");
             String id = scanner.nextLine();
-            System.out.print("Ingrese Nombre: ");
-            String nombre = scanner.nextLine();
+            System.out.print("Ingrese Apellidos: ");
+            String apellidos = scanner.nextLine();
+            System.out.print("Ingrese Nombres: ");
+            String nombres = scanner.nextLine();
+            System.out.print("Ingrese Email (usuario@dominio): ");
+            String email = scanner.nextLine();
+            double notaP1 = leerNota("Nota P1");
+            double notaP2 = leerNota("Nota P2");
+            double notaP3 = leerNota("Nota P3");
             System.out.print("Ingrese Edad: ");
             int edad = Integer.parseInt(scanner.nextLine().trim());
             System.out.print("Ingrese código de Carrera " + FabricaCarreras.getCodigosDisponibles() + ": ");
             String carrera = scanner.nextLine();
 
-            control.agregarEstudiante(id, nombre, edad, carrera);
+            control.agregarEstudiante(id, apellidos, nombres, email,
+                    notaP1, notaP2, notaP3, edad, carrera);
             System.out.println("[OK] Estudiante registrado exitosamente.");
         } catch (NumberFormatException e) {
-            System.out.println("[ERROR DE VALIDACIÓN]: La edad debe ser un número entero.");
+            System.out.println("[ERROR DE VALIDACIÓN]: La edad y las notas deben ser numéricas.");
         } catch (SecurityException ex) {
             System.out.println("[PROXY]: " + ex.getMessage());
         } catch (Exception ex) {
             System.out.println("[ERROR DE VALIDACIÓN]: " + ex.getMessage());
         }
+    }
+
+    private static double leerNota(String etiqueta) {
+        System.out.print("Ingrese " + etiqueta + " (0-20): ");
+        return Double.parseDouble(scanner.nextLine().trim().replace(',', '.'));
     }
 
     // RF-04: Listar usando el patron Bridge
@@ -136,20 +149,28 @@ public class PruebaCrudEstudiantes {
             System.out.print("Ingrese el ID del estudiante a modificar: ");
             String id = scanner.nextLine();
             System.out.println("Editando estudiante con ID fijo: [" + id + "] (El ID no se puede modificar)");
-            System.out.print("Ingrese nuevo Nombre: ");
-            String nuevoNombre = scanner.nextLine();
+            System.out.print("Ingrese nuevos Apellidos: ");
+            String apellidos = scanner.nextLine();
+            System.out.print("Ingrese nuevos Nombres: ");
+            String nombres = scanner.nextLine();
+            System.out.print("Ingrese nuevo Email (usuario@dominio): ");
+            String email = scanner.nextLine();
+            double notaP1 = leerNota("Nota P1");
+            double notaP2 = leerNota("Nota P2");
+            double notaP3 = leerNota("Nota P3");
             System.out.print("Ingrese nueva Edad: ");
-            int nuevaEdad = Integer.parseInt(scanner.nextLine().trim());
+            int edad = Integer.parseInt(scanner.nextLine().trim());
             System.out.print("Ingrese código de Carrera " + FabricaCarreras.getCodigosDisponibles() + ": ");
             String carrera = scanner.nextLine();
 
-            if (control.actualizarEstudiante(id, nuevoNombre, nuevaEdad, carrera)) {
+            if (control.actualizarEstudiante(id, apellidos, nombres, email,
+                    notaP1, notaP2, notaP3, edad, carrera)) {
                 System.out.println("[OK] Datos actualizados correctamente manteniendo el ID " + id + ".");
             } else {
                 System.out.println("[!] No existe un estudiante con ID " + id + ".");
             }
         } catch (NumberFormatException e) {
-            System.out.println("[ERROR DE VALIDACIÓN]: La edad debe ser un número entero.");
+            System.out.println("[ERROR DE VALIDACIÓN]: La edad y las notas deben ser numéricas.");
         } catch (SecurityException ex) {
             System.out.println("[PROXY]: " + ex.getMessage());
         } catch (Exception ex) {
@@ -198,7 +219,7 @@ public class PruebaCrudEstudiantes {
         System.out.println("Objetos Carrera realmente creados: " + FabricaCarreras.getInstanciasCreadas());
         System.out.println("Estudiantes y su carrera compartida:");
         for (Estudiante e : lista) {
-            System.out.println("  " + e.getCarrera().describir(e.getId(), e.getNombre())
+            System.out.println("  " + e.getCarrera().describir(e.getId(), e.getNombreCompleto())
                     + " -> @" + Integer.toHexString(System.identityHashCode(e.getCarrera())));
         }
     }

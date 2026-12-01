@@ -3,13 +3,17 @@ package presentacion;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import logica.ControlEstudiante;
+import modelo.Estudiante;
 import modelo.FabricaCarreras;
 import modelo.Rol;
 
 import javax.swing.*;
 import javax.swing.border.TitledBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.util.Locale;
 
 /**
  * Ventana principal moderna con soporte de temas FlatLaf (Dark / Light)
@@ -32,13 +36,23 @@ public class VentanaPrincipal extends JFrame {
 
     // Campos CRUD
     private final JTextField txtId = new JTextField(12);
-    private final JTextField txtNombre = new JTextField(22);
+    private final JTextField txtApellidos = new JTextField(18);
+    private final JTextField txtNombres = new JTextField(18);
+    private final JTextField txtEmail = new JTextField(20);
     private final JSpinner spnEdad = new JSpinner(new SpinnerNumberModel(20, 1, 120, 1));
     private final JComboBox<String> cbxCarrera = new JComboBox<>(
             new String[]{"SOF", "TI", "MEC", "ELE"});
 
+    // Notas y campos calculados (promedio y resultado no son editables)
+    private final JTextField txtNotaP1 = new JTextField(6);
+    private final JTextField txtNotaP2 = new JTextField(6);
+    private final JTextField txtNotaP3 = new JTextField(6);
+    private final JTextField txtPromedio = new JTextField(8);
+    private final JTextField txtResultado = new JTextField(10);
+
     private final DefaultTableModel modeloTabla = new DefaultTableModel(
-            new String[]{"ID", "Nombre", "Edad", "Carrera", "Facultad", "Modalidad"}, 0) {
+            new String[]{"ID", "Apellidos", "Nombres", "Email",
+                    "P1", "P2", "P3", "Promedio", "Resultado", "Edad", "Carrera"}, 0) {
         @Override public boolean isCellEditable(int r, int c) { return false; }
     };
     private final JTable tabla = new JTable(modeloTabla);
@@ -56,7 +70,7 @@ public class VentanaPrincipal extends JFrame {
     public VentanaPrincipal() {
         super("Gestión de Estudiantes — Patrones Estructurales (Proxy · Flyweight · Bridge)");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(950, 680));
+        setMinimumSize(new Dimension(1050, 700));
     }
 
     public void iniciar() {
@@ -84,7 +98,30 @@ public class VentanaPrincipal extends JFrame {
 
         // Placeholders modernos
         txtId.putClientProperty("JTextField.placeholderText", "Ej. L00123456");
-        txtNombre.putClientProperty("JTextField.placeholderText", "Nombre completo");
+        txtApellidos.putClientProperty("JTextField.placeholderText", "Apellidos");
+        txtNombres.putClientProperty("JTextField.placeholderText", "Nombres");
+        txtEmail.putClientProperty("JTextField.placeholderText", "usuario@dominio");
+        txtNotaP1.putClientProperty("JTextField.placeholderText", "0.00");
+        txtNotaP2.putClientProperty("JTextField.placeholderText", "0.00");
+        txtNotaP3.putClientProperty("JTextField.placeholderText", "0.00");
+
+        // Promedio y resultado son calculados: el usuario no los edita
+        txtPromedio.setEditable(false);
+        txtPromedio.setFocusable(false);
+        txtPromedio.setToolTipText("Calculado automáticamente: (P1 + P2 + P3) / 3, con 2 decimales.");
+        txtResultado.setEditable(false);
+        txtResultado.setFocusable(false);
+        txtResultado.setToolTipText("Calculado automáticamente: Aprobado si el promedio es >= 14.");
+
+        // Recalcular promedio/resultado mientras se escriben las notas
+        DocumentListener recalculo = new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { actualizarPromedio(); }
+            @Override public void removeUpdate(DocumentEvent e) { actualizarPromedio(); }
+            @Override public void changedUpdate(DocumentEvent e) { actualizarPromedio(); }
+        };
+        txtNotaP1.getDocument().addDocumentListener(recalculo);
+        txtNotaP2.getDocument().addDocumentListener(recalculo);
+        txtNotaP3.getDocument().addDocumentListener(recalculo);
 
         // Barra superior moderna
         add(crearBarraSuperior(), BorderLayout.NORTH);
@@ -176,6 +213,11 @@ public class VentanaPrincipal extends JFrame {
         tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         tabla.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         tabla.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
+        tabla.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        int[] anchos = {100, 130, 130, 190, 55, 55, 55, 80, 95, 55, 150};
+        for (int i = 0; i < anchos.length; i++) {
+            tabla.getColumnModel().getColumn(i).setPreferredWidth(anchos[i]);
+        }
         tabla.getSelectionModel().addListSelectionListener(e -> cargarFilaSeleccionada());
 
         JScrollPane scroll = new JScrollPane(tabla);
@@ -191,17 +233,33 @@ public class VentanaPrincipal extends JFrame {
         JPanel campos = new JPanel(new GridBagLayout());
         campos.setBorder(titulado("Datos del Estudiante"));
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(6, 8, 6, 8);
+        gbc.insets = new Insets(5, 8, 5, 8);
         gbc.anchor = GridBagConstraints.WEST;
 
-        agregarCampo(campos, gbc, "ID único *:", txtId, 0);
-        agregarCampo(campos, gbc, "Nombre *:", txtNombre, 1);
-        agregarCampo(campos, gbc, "Edad *:", spnEdad, 2);
-        agregarCampo(campos, gbc, "Carrera:", cbxCarrera, 3);
+        int fila = 0;
+        agregarCampo(campos, gbc, "ID único *:", txtId, fila, 0);
+        agregarCampo(campos, gbc, "Apellidos *:", txtApellidos, fila, 2);
+        fila++;
+        agregarCampo(campos, gbc, "Nombres *:", txtNombres, fila, 0);
+        agregarCampo(campos, gbc, "Email *:", txtEmail, fila, 2);
+        fila++;
+        agregarCampo(campos, gbc, "Edad *:", spnEdad, fila, 0);
+        agregarCampo(campos, gbc, "Carrera:", cbxCarrera, fila, 2);
+        fila++;
+        agregarCampo(campos, gbc, "Nota P1 *:", txtNotaP1, fila, 0);
+        agregarCampo(campos, gbc, "Nota P2 *:", txtNotaP2, fila, 2);
+        fila++;
+        agregarCampo(campos, gbc, "Nota P3 *:", txtNotaP3, fila, 0);
+        agregarCampo(campos, gbc, "Promedio:", txtPromedio, fila, 2);
+        fila++;
+        agregarCampo(campos, gbc, "Resultado:", txtResultado, fila, 0);
+        fila++;
 
-        gbc.gridx = 0; gbc.gridy = 4; gbc.gridwidth = 4;
+        gbc.gridx = 0; gbc.gridy = fila; gbc.gridwidth = 4;
+        gbc.weightx = 1; gbc.fill = GridBagConstraints.HORIZONTAL;
         JLabel notaFW = new JLabel(
-                "<html><i>💡 Flyweight: El objeto Carrera se reutiliza desde la memoria compartida de FabricaCarreras.</i></html>");
+                "<html><i>💡 Flyweight: El objeto Carrera se reutiliza desde la memoria compartida de FabricaCarreras."
+                + "  |  Promedio y Resultado se calculan automáticamente.</i></html>");
         notaFW.setForeground(Color.GRAY);
         notaFW.setFont(new Font("Segoe UI", Font.ITALIC, 11));
         campos.add(notaFW, gbc);
@@ -235,25 +293,37 @@ public class VentanaPrincipal extends JFrame {
     }
 
     private void agregarCampo(JPanel panel, GridBagConstraints gbc,
-                              String etiqueta, JComponent campo, int fila) {
+                              String etiqueta, JComponent campo, int fila, int columna) {
         gbc.gridwidth = 1;
-        gbc.gridx = 0; gbc.gridy = fila;
+        gbc.gridy = fila;
+        gbc.gridx = columna;
+        gbc.weightx = 0;
+        gbc.fill = GridBagConstraints.NONE;
         JLabel lbl = new JLabel(etiqueta);
         lbl.setFont(new Font("Segoe UI", Font.BOLD, 12));
         panel.add(lbl, gbc);
-        gbc.gridx = 1; gbc.gridy = fila;
+        gbc.gridx = columna + 1;
+        gbc.weightx = 1;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
         panel.add(campo, gbc);
     }
 
     private void onAgregar() {
         try {
             String id = txtId.getText().trim();
-            String nombre = txtNombre.getText().trim();
+            String apellidos = txtApellidos.getText().trim();
+            String nombres = txtNombres.getText().trim();
+            String email = txtEmail.getText().trim();
+            double notaP1 = leerNota(txtNotaP1, "Nota P1");
+            double notaP2 = leerNota(txtNotaP2, "Nota P2");
+            double notaP3 = leerNota(txtNotaP3, "Nota P3");
             int edad = (int) spnEdad.getValue();
             String carrera = (String) cbxCarrera.getSelectedItem();
 
-            control.agregarEstudiante(id, nombre, edad, carrera);
-            estado("✅ [RF-01] Estudiante '" + nombre + "' registrado con éxito.", new Color(76, 175, 80));
+            control.agregarEstudiante(id, apellidos, nombres, email,
+                    notaP1, notaP2, notaP3, edad, carrera);
+            estado("✅ [RF-01] Estudiante '" + nombres + " " + apellidos + "' registrado con éxito.",
+                    new Color(76, 175, 80));
             limpiarFormulario();
             refrescarTabla();
             panelFlyweight.actualizar();
@@ -269,12 +339,19 @@ public class VentanaPrincipal extends JFrame {
     private void onActualizar() {
         try {
             String id = txtId.getText().trim();
-            String nombre = txtNombre.getText().trim();
+            String apellidos = txtApellidos.getText().trim();
+            String nombres = txtNombres.getText().trim();
+            String email = txtEmail.getText().trim();
+            double notaP1 = leerNota(txtNotaP1, "Nota P1");
+            double notaP2 = leerNota(txtNotaP2, "Nota P2");
+            double notaP3 = leerNota(txtNotaP3, "Nota P3");
             int edad = (int) spnEdad.getValue();
             String carrera = (String) cbxCarrera.getSelectedItem();
 
-            if (control.actualizarEstudiante(id, nombre, edad, carrera)) {
-                estado("✅ [RF-02] Estudiante ID=" + id + " actualizado (ID preservado).", new Color(76, 175, 80));
+            if (control.actualizarEstudiante(id, apellidos, nombres, email,
+                    notaP1, notaP2, notaP3, edad, carrera)) {
+                estado("✅ [RF-02] Estudiante ID=" + id + " actualizado (ID preservado).",
+                        new Color(76, 175, 80));
                 limpiarFormulario();
                 refrescarTabla();
             } else {
@@ -334,12 +411,12 @@ public class VentanaPrincipal extends JFrame {
 
     private void refrescarTabla() {
         modeloTabla.setRowCount(0);
-        for (var e : control.listarTodos()) {
+        for (Estudiante e : control.listarTodos()) {
             modeloTabla.addRow(new Object[]{
-                    e.getId(), e.getNombre(), e.getEdad(),
-                    e.getCarrera().getNombre(),
-                    e.getCarrera().getFacultad(),
-                    e.getCarrera().getModalidad()
+                    e.getId(), e.getApellidos(), e.getNombres(), e.getEmail(),
+                    formatearNota(e.getNotaP1()), formatearNota(e.getNotaP2()),
+                    formatearNota(e.getNotaP3()), e.getPromedioFormateado(),
+                    e.getResultado(), e.getEdad(), e.getCarrera().getNombre()
             });
         }
     }
@@ -347,21 +424,85 @@ public class VentanaPrincipal extends JFrame {
     private void cargarFilaSeleccionada() {
         int fila = tabla.getSelectedRow();
         if (fila < 0) return;
-        txtId.setText((String) modeloTabla.getValueAt(fila, 0));
-        txtNombre.setText((String) modeloTabla.getValueAt(fila, 1));
-        spnEdad.setValue(modeloTabla.getValueAt(fila, 2));
-        String nombreCarrera = (String) modeloTabla.getValueAt(fila, 3);
+
+        String id = (String) modeloTabla.getValueAt(fila, 0);
+        Estudiante seleccionado = control.listarTodos().stream()
+                .filter(e -> e.getId().equals(id))
+                .findFirst()
+                .orElse(null);
+        if (seleccionado == null) return;
+
+        txtId.setText(seleccionado.getId());
+        txtApellidos.setText(seleccionado.getApellidos());
+        txtNombres.setText(seleccionado.getNombres());
+        txtEmail.setText(seleccionado.getEmail());
+        txtNotaP1.setText(formatearNota(seleccionado.getNotaP1()));
+        txtNotaP2.setText(formatearNota(seleccionado.getNotaP2()));
+        txtNotaP3.setText(formatearNota(seleccionado.getNotaP3()));
+        spnEdad.setValue(seleccionado.getEdad());
+
+        String nombreCarrera = seleccionado.getCarrera().getNombre();
         for (var entry : FabricaCarreras.getPool().entrySet()) {
             if (entry.getValue().getNombre().equals(nombreCarrera)) {
                 cbxCarrera.setSelectedItem(entry.getKey());
                 break;
             }
         }
+        actualizarPromedio();
+    }
+
+    private void actualizarPromedio() {
+        try {
+            double notaP1 = leerNota(txtNotaP1, "Nota P1");
+            double notaP2 = leerNota(txtNotaP2, "Nota P2");
+            double notaP3 = leerNota(txtNotaP3, "Nota P3");
+            double promedio = Estudiante.calcularPromedio(notaP1, notaP2, notaP3);
+
+            txtPromedio.setText(formatearNota(promedio));
+            txtResultado.setText(Estudiante.determinarResultado(promedio));
+            txtResultado.setForeground(promedio >= Estudiante.NOTA_APROBACION
+                    ? new Color(76, 175, 80)
+                    : new Color(239, 83, 80));
+        } catch (Exception ex) {
+            txtPromedio.setText("");
+            txtResultado.setText("");
+            txtResultado.setForeground(UIManager.getColor("TextField.foreground"));
+        }
+    }
+
+    private double leerNota(JTextField campo, String nombre) throws Exception {
+        String texto = campo.getText().trim().replace(',', '.');
+        if (texto.isEmpty()) {
+            throw new Exception("La " + nombre + " es obligatoria.");
+        }
+        double nota;
+        try {
+            nota = Double.parseDouble(texto);
+        } catch (NumberFormatException ex) {
+            throw new Exception("La " + nombre + " debe ser un número decimal válido.");
+        }
+        if (Double.isNaN(nota) || Double.isInfinite(nota)
+                || nota < Estudiante.NOTA_MINIMA || nota > Estudiante.NOTA_MAXIMA) {
+            throw new Exception("La " + nombre + " debe estar entre 0 y 20.");
+        }
+        return nota;
+    }
+
+    private String formatearNota(double nota) {
+        return String.format(Locale.US, "%.2f", nota);
     }
 
     private void limpiarFormulario() {
         txtId.setText("");
-        txtNombre.setText("");
+        txtApellidos.setText("");
+        txtNombres.setText("");
+        txtEmail.setText("");
+        txtNotaP1.setText("");
+        txtNotaP2.setText("");
+        txtNotaP3.setText("");
+        txtPromedio.setText("");
+        txtResultado.setText("");
+        txtResultado.setForeground(UIManager.getColor("TextField.foreground"));
         spnEdad.setValue(20);
         cbxCarrera.setSelectedIndex(0);
         tabla.clearSelection();

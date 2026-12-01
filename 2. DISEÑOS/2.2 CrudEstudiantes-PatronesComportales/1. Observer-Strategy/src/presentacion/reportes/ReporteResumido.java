@@ -4,8 +4,8 @@ import modelo.Estudiante;
 import java.util.List;
 
 /**
- * PATRON BRIDGE - Abstraccion refinada: reporte resumido (ID, nombre y
- * codigo de carrera).
+ * PATRON BRIDGE - Abstraccion refinada: reporte resumido con los datos
+ * principales y el resultado academico del estudiante.
  */
 public class ReporteResumido extends ReporteEstudiantes {
     public ReporteResumido(FormatoSalida formato) {
@@ -17,11 +17,12 @@ public class ReporteResumido extends ReporteEstudiantes {
 
     @Override
     protected List<String> columnas() {
-        return List.of("ID", "Nombre", "Carrera");
+        return List.of("ID", "Apellidos", "Nombres", "Promedio", "Resultado", "Carrera");
     }
 
     @Override
     protected List<String> valores(Estudiante e) {
-        return List.of(e.getId(), e.getNombre(), e.getCarrera().getCodigo());
+        return List.of(e.getId(), e.getApellidos(), e.getNombres(),
+                e.getPromedioFormateado(), e.getResultado(), e.getCarrera().getCodigo());
     }
 }
