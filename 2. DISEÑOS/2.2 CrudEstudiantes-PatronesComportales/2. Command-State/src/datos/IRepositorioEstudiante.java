@@ -15,5 +15,6 @@ public interface IRepositorioEstudiante {
     boolean actualizar(Estudiante estudianteActualizado);
     boolean eliminar(String id);
     List<Estudiante> listarTodos();
+    Estudiante buscarPorId(String id);
     boolean existe(String id);
 }

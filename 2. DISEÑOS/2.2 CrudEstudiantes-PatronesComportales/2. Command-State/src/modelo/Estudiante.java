@@ -1,14 +1,19 @@
 package modelo;
 
+import modelo.estados.EstadoActivo;
+import modelo.estados.EstadoEstudiante;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
 
 /**
- * Contexto del patron FLYWEIGHT.
+ * Contexto de los patrones FLYWEIGHT y STATE.
  *
- * Guarda el ESTADO EXTRINSECO (datos propios de cada estudiante) y una
- * REFERENCIA al flyweight Carrera, que es compartido entre estudiantes.
+ * - FLYWEIGHT: Guarda el ESTADO EXTRINSECO (datos propios de cada estudiante) y una
+ *   REFERENCIA al flyweight Carrera, que es compartido entre estudiantes.
+ * - STATE: Mantiene una referencia a EstadoEstudiante que define si los datos son
+ *   editables y qué transiciones académicas (Activo, Suspendido, Egresado, Retirado)
+ *   son válidas en cada momento.
  *
  * Reglas del modelo:
  *  - ID: obligatorio y unico (la unicidad la valida ControlEstudiante).
@@ -33,10 +38,17 @@ public class Estudiante {
     private double notaP3;
     private int edad;
     private Carrera carrera; // referencia compartida (Flyweight)
+    private EstadoEstudiante estado; // estado actual (State)
 
     public Estudiante(String id, String apellidos, String nombres, String email,
                       double notaP1, double notaP2, double notaP3,
                       int edad, Carrera carrera) {
+        this(id, apellidos, nombres, email, notaP1, notaP2, notaP3, edad, carrera, new EstadoActivo());
+    }
+
+    public Estudiante(String id, String apellidos, String nombres, String email,
+                      double notaP1, double notaP2, double notaP3,
+                      int edad, Carrera carrera, EstadoEstudiante estado) {
         this.id = id;
         this.apellidos = apellidos;
         this.nombres = nombres;
@@ -46,6 +58,14 @@ public class Estudiante {
         this.notaP3 = notaP3;
         this.edad = edad;
         this.carrera = carrera;
+        this.estado = estado != null ? estado : new EstadoActivo();
+    }
+
+    /** Constructor de copia para instantáneas seguras (usado por el patrón Command). */
+    public Estudiante(Estudiante otro) {
+        this(otro.id, otro.apellidos, otro.nombres, otro.email,
+                otro.notaP1, otro.notaP2, otro.notaP3,
+                otro.edad, otro.carrera, otro.estado);
     }
 
     /**
@@ -102,6 +122,18 @@ public class Estudiante {
     public Carrera getCarrera() { return carrera; }
     public void setCarrera(Carrera carrera) { this.carrera = carrera; }
 
+    // ---- Patrón State: delegación al estado actual ----
+    public EstadoEstudiante getEstado() { return estado; }
+    public void setEstado(EstadoEstudiante estado) {
+        this.estado = estado != null ? estado : new EstadoActivo();
+    }
+    public String getNombreEstado() { return estado.getNombre(); }
+    public boolean puedeEditarDatos() { return estado.puedeEditarDatos(); }
+    public void activar() { estado.activar(this); }
+    public void suspender() { estado.suspender(this); }
+    public void graduar() { estado.graduar(this); }
+    public void retirar() { estado.retirar(this); }
+
     /** Promedio calculado (solo lectura para el usuario). */
     public double getPromedio() {
         return calcularPromedio(notaP1, notaP2, notaP3);
@@ -135,6 +167,7 @@ public class Estudiante {
                 + " | P1: " + notaP1 + " | P2: " + notaP2 + " | P3: " + notaP3
                 + " | Promedio: " + getPromedioFormateado()
                 + " | Resultado: " + getResultado()
+                + " | Estado: " + getNombreEstado()
                 + " | Edad: " + edad + " | Carrera: " + carrera;
     }
 }

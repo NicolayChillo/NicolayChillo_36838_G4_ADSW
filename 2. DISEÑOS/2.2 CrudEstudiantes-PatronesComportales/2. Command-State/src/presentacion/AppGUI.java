@@ -8,10 +8,12 @@ import java.awt.*;
 /**
  * Punto de entrada con interfaz gráfica moderna usando FlatLaf (Dark/Light).
  *
- * Mantiene intacto el MVC y los patrones estructurales:
+ * Mantiene intacto el MVC y los patrones estructurales y comportamentales:
  *  - Proxy: ProxyRepositorioEstudiante
  *  - Flyweight: FabricaCarreras / Carrera
  *  - Bridge: ReporteEstudiantes x FormatoSalida
+ *  - Command: GestorComandos / ComandoEstudiante (Undo/Redo)
+ *  - State: EstadoEstudiante (Activo, Suspendido, Egresado, Retirado)
  */
 public class AppGUI {
     public static void main(String[] args) {

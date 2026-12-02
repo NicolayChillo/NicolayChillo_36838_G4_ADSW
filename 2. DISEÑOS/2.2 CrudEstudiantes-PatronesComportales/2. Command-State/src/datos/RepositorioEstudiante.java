@@ -44,6 +44,16 @@ public class RepositorioEstudiante implements IRepositorioEstudiante {
     }
 
     @Override
+    public Estudiante buscarPorId(String id) {
+        for (Estudiante e : listaEstudiantes) {
+            if (e.getId().equals(id)) {
+                return new Estudiante(e);
+            }
+        }
+        return null;
+    }
+
+    @Override
     public boolean existe(String id) {
         return listaEstudiantes.stream().anyMatch(e -> e.getId().equals(id));
     }

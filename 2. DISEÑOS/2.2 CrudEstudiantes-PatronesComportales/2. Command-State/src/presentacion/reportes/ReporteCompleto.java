@@ -19,7 +19,7 @@ public class ReporteCompleto extends ReporteEstudiantes {
     @Override
     protected List<String> columnas() {
         return List.of("ID", "Apellidos", "Nombres", "Email",
-                "P1", "P2", "P3", "Promedio", "Resultado",
+                "P1", "P2", "P3", "Promedio", "Resultado", "Estado",
                 "Edad", "Carrera", "Facultad");
     }
 
@@ -27,7 +27,7 @@ public class ReporteCompleto extends ReporteEstudiantes {
     protected List<String> valores(Estudiante e) {
         return List.of(e.getId(), e.getApellidos(), e.getNombres(), e.getEmail(),
                 formatear(e.getNotaP1()), formatear(e.getNotaP2()), formatear(e.getNotaP3()),
-                e.getPromedioFormateado(), e.getResultado(),
+                e.getPromedioFormateado(), e.getResultado(), e.getNombreEstado(),
                 String.valueOf(e.getEdad()), e.getCarrera().getNombre(),
                 e.getCarrera().getFacultad());
     }
