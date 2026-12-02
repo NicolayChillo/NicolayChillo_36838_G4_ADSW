@@ -2,6 +2,8 @@ package logica;
 
 import datos.IRepositorioEstudiante;
 import datos.ProxyRepositorioEstudiante;
+import logica.iterador.CatalogoEstudiantes;
+import logica.iterador.IteradorEstudiante;
 import modelo.Carrera;
 import modelo.Estudiante;
 import modelo.FabricaCarreras;
@@ -16,6 +18,8 @@ import java.util.regex.Pattern;
  *   concreta es el ProxyRepositorioEstudiante, no el repositorio real.
  * - FLYWEIGHT: obtiene las carreras desde la FabricaCarreras, de modo que
  *   los estudiantes de una misma carrera comparten un solo objeto Carrera.
+ * - ITERATOR: expone iteradores (todos, aprobados, no aprobados, por carrera
+ *   y por busqueda) para que la vista y los reportes no dependan de List.
  *
  * Reglas de negocio de los datos del estudiante:
  *  - ID obligatorio y unico.
@@ -34,8 +38,18 @@ public class ControlEstudiante {
 
     private final IRepositorioEstudiante repositorio;
 
+    /**
+     * PATRON ITERATOR - Agregado concreto.
+     *
+     * La fuente consulta al repositorio en cada creacion de iterador, de modo
+     * que el recorrido refleja siempre el estado actual del CRUD. El Proxy
+     * sigue registrando cada LISTAR en la bitacora.
+     */
+    private final CatalogoEstudiantes catalogo;
+
     public ControlEstudiante(Rol rol) {
         this.repositorio = new ProxyRepositorioEstudiante(rol);
+        this.catalogo = new CatalogoEstudiantes(repositorio::listarTodos);
     }
 
     /**
@@ -121,6 +135,38 @@ public class ControlEstudiante {
     // RF-04
     public List<Estudiante> listarTodos() {
         return repositorio.listarTodos();
+    }
+
+    // ------------------------------------------------------------------
+    // PATRON ITERATOR
+    // La capa de presentacion ya no necesita recorrer List con indices ni
+    // con for-each: pide un iterador y lo consume con tieneSiguiente()/
+    // siguiente(). Cada metodo devuelve un iterador con un criterio distinto.
+    // ------------------------------------------------------------------
+
+    /** Recorre todos los estudiantes registrados. */
+    public IteradorEstudiante iteradorTodos() {
+        return catalogo.crearIterador();
+    }
+
+    /** Recorre solo los estudiantes aprobados. */
+    public IteradorEstudiante iteradorAprobados() {
+        return catalogo.iteradorAprobados();
+    }
+
+    /** Recorre solo los estudiantes no aprobados. */
+    public IteradorEstudiante iteradorNoAprobados() {
+        return catalogo.crearIterador(e -> !e.esAprobado());
+    }
+
+    /** Recorre solo los estudiantes de la carrera indicada. */
+    public IteradorEstudiante iteradorPorCarrera(String codigoCarrera) {
+        return catalogo.iteradorPorCarrera(codigoCarrera);
+    }
+
+    /** Recorre los estudiantes que coinciden con un texto de busqueda. */
+    public IteradorEstudiante iteradorBusqueda(String texto) {
+        return catalogo.iteradorBusqueda(texto);
     }
 
     // Bitacora registrada por el Proxy

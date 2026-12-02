@@ -3,64 +3,42 @@ package presentacion;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import logica.ControlEstudiante;
-import modelo.Estudiante;
-import modelo.FabricaCarreras;
 import modelo.Rol;
+import presentacion.mediador.EventoCrud;
+import presentacion.mediador.EstadoVista;
+import presentacion.mediador.FormularioEstudiantes;
+import presentacion.mediador.MediadorCrud;
+import presentacion.mediador.MediadorVentana;
+import presentacion.mediador.TablaEstudiantes;
 
 import javax.swing.*;
-import javax.swing.border.TitledBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.util.Locale;
 
 /**
- * Ventana principal moderna con soporte de temas FlatLaf (Dark / Light)
- * y controles visualmente mejorados.
+ * Ventana principal moderna con soporte de temas FlatLaf (Dark / Light).
  *
- * Mantiene intacto el MVC:
- *  - Vista: VentanaPrincipal y paneles
- *  - Controlador: ControlEstudiante
- *  - Modelo: Estudiante, Carrera, FabricaCarreras
+ * Arquitectura MVC + patrones:
+ *  - Modelo:      Estudiante, Carrera, FabricaCarreras
+ *  - Logica:      ControlEstudiante, CatalogoEstudiantes (Iterator)
+ *  - Vista:       FormularioEstudiantes, TablaEstudiantes, paneles
+ *  - Mediador:    MediadorVentana coordina los colegas de la vista
+ *  - Estructurales: Proxy (permisos/bitacora), Flyweight (carreras), Bridge (reportes)
  *
- * Preserva los patrones estructurales:
- *  - Proxy: Autenticación, protección de escritura, log de bitácora
- *  - Flyweight: Carreras compartidas en pool
- *  - Bridge: Reportes y Formatos desacoplados
+ * Esta ventana ya NO contiene la logica CRUD ni refresca componentes de forma
+ * directa: solo construye la UI y delega los eventos al mediador.
  */
-public class VentanaPrincipal extends JFrame {
+public class VentanaPrincipal extends JFrame implements EstadoVista {
 
     private ControlEstudiante control;
     private boolean esModoOscuro = true;
 
-    // Campos CRUD
-    private final JTextField txtId = new JTextField(12);
-    private final JTextField txtApellidos = new JTextField(18);
-    private final JTextField txtNombres = new JTextField(18);
-    private final JTextField txtEmail = new JTextField(20);
-    private final JSpinner spnEdad = new JSpinner(new SpinnerNumberModel(20, 1, 120, 1));
-    private final JComboBox<String> cbxCarrera = new JComboBox<>(
-            new String[]{"SOF", "TI", "MEC", "ELE"});
-
-    // Notas y campos calculados (promedio y resultado no son editables)
-    private final JTextField txtNotaP1 = new JTextField(6);
-    private final JTextField txtNotaP2 = new JTextField(6);
-    private final JTextField txtNotaP3 = new JTextField(6);
-    private final JTextField txtPromedio = new JTextField(8);
-    private final JTextField txtResultado = new JTextField(10);
-
-    private final DefaultTableModel modeloTabla = new DefaultTableModel(
-            new String[]{"ID", "Apellidos", "Nombres", "Email",
-                    "P1", "P2", "P3", "Promedio", "Resultado", "Edad", "Carrera"}, 0) {
-        @Override public boolean isCellEditable(int r, int c) { return false; }
-    };
-    private final JTable tabla = new JTable(modeloTabla);
-
-    // Paneles de patrones
+    // Colegas coordinados por el mediador
+    private FormularioEstudiantes formulario;
+    private TablaEstudiantes tablaPanel;
     private PanelReporte panelReporte;
     private PanelFlyweight panelFlyweight;
     private PanelBitacora panelBitacora;
+    private MediadorCrud mediador;
 
     // Barra de estado
     private final JLabel lblEstado = new JLabel(" Sistema listo.");
@@ -68,7 +46,7 @@ public class VentanaPrincipal extends JFrame {
     private final JButton btnTema = new JButton("☀ Modo Claro");
 
     public VentanaPrincipal() {
-        super("Gestión de Estudiantes — Patrones Estructurales (Proxy · Flyweight · Bridge)");
+        super("Gestión de Estudiantes — Iterator · Mediator · Proxy · Flyweight · Bridge");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(1050, 700));
     }
@@ -82,12 +60,24 @@ public class VentanaPrincipal extends JFrame {
         }
 
         control = new ControlEstudiante(rol);
+
+        // Colegas de la vista
+        formulario = new FormularioEstudiantes();
+        tablaPanel = new TablaEstudiantes();
         panelReporte = new PanelReporte(control);
         panelFlyweight = new PanelFlyweight(control);
         panelBitacora = new PanelBitacora(control);
 
+        // PATRON MEDIATOR: un unico coordinador para todos los colegas
+        MediadorVentana mediadorConcreto = new MediadorVentana(
+                control, formulario, tablaPanel,
+                panelBitacora, panelFlyweight, this, this);
+        this.mediador = mediadorConcreto;
+
         initUI();
-        actualizarRolLabel();
+        actualizarSesion(rol);
+        mediadorConcreto.inicializar();
+
         pack();
         setLocationRelativeTo(null);
         setVisible(true);
@@ -95,38 +85,8 @@ public class VentanaPrincipal extends JFrame {
 
     private void initUI() {
         setLayout(new BorderLayout());
-
-        // Placeholders modernos
-        txtId.putClientProperty("JTextField.placeholderText", "Ej. L00123456");
-        txtApellidos.putClientProperty("JTextField.placeholderText", "Apellidos");
-        txtNombres.putClientProperty("JTextField.placeholderText", "Nombres");
-        txtEmail.putClientProperty("JTextField.placeholderText", "usuario@dominio");
-        txtNotaP1.putClientProperty("JTextField.placeholderText", "0.00");
-        txtNotaP2.putClientProperty("JTextField.placeholderText", "0.00");
-        txtNotaP3.putClientProperty("JTextField.placeholderText", "0.00");
-
-        // Promedio y resultado son calculados: el usuario no los edita
-        txtPromedio.setEditable(false);
-        txtPromedio.setFocusable(false);
-        txtPromedio.setToolTipText("Calculado automáticamente: (P1 + P2 + P3) / 3, con 2 decimales.");
-        txtResultado.setEditable(false);
-        txtResultado.setFocusable(false);
-        txtResultado.setToolTipText("Calculado automáticamente: Aprobado si el promedio es >= 14.");
-
-        // Recalcular promedio/resultado mientras se escriben las notas
-        DocumentListener recalculo = new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent e) { actualizarPromedio(); }
-            @Override public void removeUpdate(DocumentEvent e) { actualizarPromedio(); }
-            @Override public void changedUpdate(DocumentEvent e) { actualizarPromedio(); }
-        };
-        txtNotaP1.getDocument().addDocumentListener(recalculo);
-        txtNotaP2.getDocument().addDocumentListener(recalculo);
-        txtNotaP3.getDocument().addDocumentListener(recalculo);
-
-        // Barra superior moderna
         add(crearBarraSuperior(), BorderLayout.NORTH);
 
-        // Pestañas principales
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("📋  Gestión CRUD", crearPanelCrud());
         tabs.addTab("📊  Reportes (Bridge)", panelReporte);
@@ -135,9 +95,10 @@ public class VentanaPrincipal extends JFrame {
         tabs.setFont(new Font("Segoe UI", Font.BOLD, 13));
 
         tabs.addChangeListener(e -> {
+            if (mediador == null) return;
             int idx = tabs.getSelectedIndex();
-            if (idx == 2) panelFlyweight.actualizar();
-            if (idx == 3) panelBitacora.refrescar();
+            if (idx == 2) mediador.notificar(null, EventoCrud.REFRESCAR_FLYWEIGHT, null);
+            if (idx == 3) mediador.notificar(null, EventoCrud.REFRESCAR_BITACORA, null);
         });
 
         add(tabs, BorderLayout.CENTER);
@@ -159,7 +120,7 @@ public class VentanaPrincipal extends JFrame {
         pnlIzq.setOpaque(false);
         JLabel lblTitulo = new JLabel("🎓 CRUD Estudiantes");
         lblTitulo.setFont(new Font("Segoe UI", Font.BOLD, 17));
-        JLabel lblSub = new JLabel("|   Arquitectura MVC + Patrones Estructurales");
+        JLabel lblSub = new JLabel("|   MVC + Iterator · Mediator · Proxy · Flyweight · Bridge");
         lblSub.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         lblSub.setForeground(Color.GRAY);
         pnlIzq.add(lblTitulo);
@@ -168,16 +129,16 @@ public class VentanaPrincipal extends JFrame {
         JPanel pnlDer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         pnlDer.setOpaque(false);
 
-        // Botón cambiar tema
         btnTema.setFocusPainted(false);
         btnTema.putClientProperty("JButton.buttonType", "roundRect");
         btnTema.addActionListener(e -> alternarTema());
 
-        // Botón cambiar rol
         JButton btnCambiarRol = new JButton("🔄 Cambiar Rol");
         btnCambiarRol.setFocusPainted(false);
         btnCambiarRol.putClientProperty("JButton.buttonType", "roundRect");
-        btnCambiarRol.addActionListener(e -> cambiarRol());
+        btnCambiarRol.addActionListener(e -> {
+            if (mediador != null) mediador.notificar(null, EventoCrud.CAMBIAR_ROL, null);
+        });
 
         pnlDer.add(btnTema);
         pnlDer.add(btnCambiarRol);
@@ -185,6 +146,14 @@ public class VentanaPrincipal extends JFrame {
         barra.add(pnlIzq, BorderLayout.WEST);
         barra.add(pnlDer, BorderLayout.EAST);
         return barra;
+    }
+
+    private JPanel crearPanelCrud() {
+        JPanel panel = new JPanel(new BorderLayout(10, 10));
+        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        panel.add(formulario, BorderLayout.NORTH);
+        panel.add(tablaPanel, BorderLayout.CENTER);
+        return panel;
     }
 
     private void alternarTema() {
@@ -204,337 +173,30 @@ public class VentanaPrincipal extends JFrame {
         }
     }
 
-    private JPanel crearPanelCrud() {
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
-        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+    // ------------------------------------------------------------------
+    // PATRON MEDIATOR - EstadoVista
+    // El mediador informa por esta interfaz; la ventana solo pinta el estado.
+    // ------------------------------------------------------------------
 
-        panel.add(crearFormulario(), BorderLayout.NORTH);
-
-        tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tabla.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        tabla.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
-        tabla.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        int[] anchos = {100, 130, 130, 190, 55, 55, 55, 80, 95, 55, 150};
-        for (int i = 0; i < anchos.length; i++) {
-            tabla.getColumnModel().getColumn(i).setPreferredWidth(anchos[i]);
-        }
-        tabla.getSelectionModel().addListSelectionListener(e -> cargarFilaSeleccionada());
-
-        JScrollPane scroll = new JScrollPane(tabla);
-        scroll.setBorder(titulado("Estudiantes Registrados"));
-        panel.add(scroll, BorderLayout.CENTER);
-
-        return panel;
-    }
-
-    private JPanel crearFormulario() {
-        JPanel pForm = new JPanel(new BorderLayout(10, 10));
-
-        JPanel campos = new JPanel(new GridBagLayout());
-        campos.setBorder(titulado("Datos del Estudiante"));
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(5, 8, 5, 8);
-        gbc.anchor = GridBagConstraints.WEST;
-
-        int fila = 0;
-        agregarCampo(campos, gbc, "ID único *:", txtId, fila, 0);
-        agregarCampo(campos, gbc, "Apellidos *:", txtApellidos, fila, 2);
-        fila++;
-        agregarCampo(campos, gbc, "Nombres *:", txtNombres, fila, 0);
-        agregarCampo(campos, gbc, "Email *:", txtEmail, fila, 2);
-        fila++;
-        agregarCampo(campos, gbc, "Edad *:", spnEdad, fila, 0);
-        agregarCampo(campos, gbc, "Carrera:", cbxCarrera, fila, 2);
-        fila++;
-        agregarCampo(campos, gbc, "Nota P1 *:", txtNotaP1, fila, 0);
-        agregarCampo(campos, gbc, "Nota P2 *:", txtNotaP2, fila, 2);
-        fila++;
-        agregarCampo(campos, gbc, "Nota P3 *:", txtNotaP3, fila, 0);
-        agregarCampo(campos, gbc, "Promedio:", txtPromedio, fila, 2);
-        fila++;
-        agregarCampo(campos, gbc, "Resultado:", txtResultado, fila, 0);
-        fila++;
-
-        gbc.gridx = 0; gbc.gridy = fila; gbc.gridwidth = 4;
-        gbc.weightx = 1; gbc.fill = GridBagConstraints.HORIZONTAL;
-        JLabel notaFW = new JLabel(
-                "<html><i>💡 Flyweight: El objeto Carrera se reutiliza desde la memoria compartida de FabricaCarreras."
-                + "  |  Promedio y Resultado se calculan automáticamente.</i></html>");
-        notaFW.setForeground(Color.GRAY);
-        notaFW.setFont(new Font("Segoe UI", Font.ITALIC, 11));
-        campos.add(notaFW, gbc);
-
-        // Botones de acción
-        JPanel botones = new JPanel(new GridLayout(4, 1, 6, 8));
-        botones.setBorder(titulado("Operaciones"));
-
-        JButton btnAgregar = boton("➕  Registrar", new Color(46, 125, 50));
-        JButton btnActualizar = boton("✏  Actualizar", new Color(25, 118, 210));
-        JButton btnEliminar = boton("🗑  Eliminar", new Color(198, 40, 40));
-        JButton btnLimpiar = boton("✖  Limpiar", new Color(100, 100, 100));
-
-        btnAgregar.addActionListener(e -> onAgregar());
-        btnActualizar.addActionListener(e -> onActualizar());
-        btnEliminar.addActionListener(e -> onEliminar());
-        btnLimpiar.addActionListener(e -> limpiarFormulario());
-
-        btnAgregar.setToolTipText("RF-01: El Proxy valida permisos y Flyweight asigna la Carrera.");
-        btnActualizar.setToolTipText("RF-02: Modifica datos manteniendo el ID inalterable.");
-        btnEliminar.setToolTipText("RF-03: Solo permitido para rol ADMINISTRADOR.");
-
-        botones.add(btnAgregar);
-        botones.add(btnActualizar);
-        botones.add(btnEliminar);
-        botones.add(btnLimpiar);
-
-        pForm.add(campos, BorderLayout.CENTER);
-        pForm.add(botones, BorderLayout.EAST);
-        return pForm;
-    }
-
-    private void agregarCampo(JPanel panel, GridBagConstraints gbc,
-                              String etiqueta, JComponent campo, int fila, int columna) {
-        gbc.gridwidth = 1;
-        gbc.gridy = fila;
-        gbc.gridx = columna;
-        gbc.weightx = 0;
-        gbc.fill = GridBagConstraints.NONE;
-        JLabel lbl = new JLabel(etiqueta);
-        lbl.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        panel.add(lbl, gbc);
-        gbc.gridx = columna + 1;
-        gbc.weightx = 1;
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        panel.add(campo, gbc);
-    }
-
-    private void onAgregar() {
-        try {
-            String id = txtId.getText().trim();
-            String apellidos = txtApellidos.getText().trim();
-            String nombres = txtNombres.getText().trim();
-            String email = txtEmail.getText().trim();
-            double notaP1 = leerNota(txtNotaP1, "Nota P1");
-            double notaP2 = leerNota(txtNotaP2, "Nota P2");
-            double notaP3 = leerNota(txtNotaP3, "Nota P3");
-            int edad = (int) spnEdad.getValue();
-            String carrera = (String) cbxCarrera.getSelectedItem();
-
-            control.agregarEstudiante(id, apellidos, nombres, email,
-                    notaP1, notaP2, notaP3, edad, carrera);
-            estado("✅ [RF-01] Estudiante '" + nombres + " " + apellidos + "' registrado con éxito.",
-                    new Color(76, 175, 80));
-            limpiarFormulario();
-            refrescarTabla();
-            panelFlyweight.actualizar();
-        } catch (SecurityException ex) {
-            estado("🛡 [PROXY] " + ex.getMessage(), new Color(239, 83, 80));
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Acceso Denegado (Proxy)", JOptionPane.WARNING_MESSAGE);
-        } catch (Exception ex) {
-            estado("⚠ [VALIDACIÓN] " + ex.getMessage(), new Color(255, 152, 0));
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Error de Validación", JOptionPane.ERROR_MESSAGE);
-        }
-    }
-
-    private void onActualizar() {
-        try {
-            String id = txtId.getText().trim();
-            String apellidos = txtApellidos.getText().trim();
-            String nombres = txtNombres.getText().trim();
-            String email = txtEmail.getText().trim();
-            double notaP1 = leerNota(txtNotaP1, "Nota P1");
-            double notaP2 = leerNota(txtNotaP2, "Nota P2");
-            double notaP3 = leerNota(txtNotaP3, "Nota P3");
-            int edad = (int) spnEdad.getValue();
-            String carrera = (String) cbxCarrera.getSelectedItem();
-
-            if (control.actualizarEstudiante(id, apellidos, nombres, email,
-                    notaP1, notaP2, notaP3, edad, carrera)) {
-                estado("✅ [RF-02] Estudiante ID=" + id + " actualizado (ID preservado).",
-                        new Color(76, 175, 80));
-                limpiarFormulario();
-                refrescarTabla();
-            } else {
-                estado("⚠ No existe un estudiante con ID: " + id, new Color(255, 152, 0));
-                JOptionPane.showMessageDialog(this, "No se encontró el estudiante con ID: " + id,
-                        "No Encontrado", JOptionPane.INFORMATION_MESSAGE);
-            }
-        } catch (SecurityException ex) {
-            estado("🛡 [PROXY] " + ex.getMessage(), new Color(239, 83, 80));
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Acceso Denegado (Proxy)", JOptionPane.WARNING_MESSAGE);
-        } catch (Exception ex) {
-            estado("⚠ [VALIDACIÓN] " + ex.getMessage(), new Color(255, 152, 0));
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
-        }
-    }
-
-    private void onEliminar() {
-        String id = txtId.getText().trim();
-        if (id.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Seleccione o ingrese el ID a eliminar.",
-                    "ID Requerido", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        int conf = JOptionPane.showConfirmDialog(this,
-                "¿Está seguro de eliminar al estudiante con ID: " + id + "?",
-                "Confirmar Eliminación", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (conf != JOptionPane.YES_OPTION) return;
-
-        try {
-            if (control.eliminarEstudiante(id)) {
-                estado("✅ [RF-03] Estudiante ID=" + id + " eliminado.", new Color(76, 175, 80));
-                limpiarFormulario();
-                refrescarTabla();
-                panelFlyweight.actualizar();
-            } else {
-                estado("⚠ No existe el estudiante con ID: " + id, new Color(255, 152, 0));
-            }
-        } catch (SecurityException ex) {
-            estado("🛡 [PROXY] " + ex.getMessage(), new Color(239, 83, 80));
-            JOptionPane.showMessageDialog(this, ex.getMessage(), "Acceso Denegado (Proxy)", JOptionPane.WARNING_MESSAGE);
-        } catch (Exception ex) {
-            estado("⚠ " + ex.getMessage(), new Color(255, 152, 0));
-        }
-    }
-
-    private void cambiarRol() {
-        VentanaLogin login = new VentanaLogin(this);
-        login.setVisible(true);
-        Rol nuevoRol = login.getRolSeleccionado();
-        if (nuevoRol != null) {
-            control.cambiarRol(nuevoRol);
-            actualizarRolLabel();
-            estado("🔄 [PROXY] Rol de sesión cambiado a: " + nuevoRol, new Color(171, 71, 188));
-            panelBitacora.refrescar();
-        }
-    }
-
-    private void refrescarTabla() {
-        modeloTabla.setRowCount(0);
-        for (Estudiante e : control.listarTodos()) {
-            modeloTabla.addRow(new Object[]{
-                    e.getId(), e.getApellidos(), e.getNombres(), e.getEmail(),
-                    formatearNota(e.getNotaP1()), formatearNota(e.getNotaP2()),
-                    formatearNota(e.getNotaP3()), e.getPromedioFormateado(),
-                    e.getResultado(), e.getEdad(), e.getCarrera().getNombre()
-            });
-        }
-    }
-
-    private void cargarFilaSeleccionada() {
-        int fila = tabla.getSelectedRow();
-        if (fila < 0) return;
-
-        String id = (String) modeloTabla.getValueAt(fila, 0);
-        Estudiante seleccionado = control.listarTodos().stream()
-                .filter(e -> e.getId().equals(id))
-                .findFirst()
-                .orElse(null);
-        if (seleccionado == null) return;
-
-        txtId.setText(seleccionado.getId());
-        txtApellidos.setText(seleccionado.getApellidos());
-        txtNombres.setText(seleccionado.getNombres());
-        txtEmail.setText(seleccionado.getEmail());
-        txtNotaP1.setText(formatearNota(seleccionado.getNotaP1()));
-        txtNotaP2.setText(formatearNota(seleccionado.getNotaP2()));
-        txtNotaP3.setText(formatearNota(seleccionado.getNotaP3()));
-        spnEdad.setValue(seleccionado.getEdad());
-
-        String nombreCarrera = seleccionado.getCarrera().getNombre();
-        for (var entry : FabricaCarreras.getPool().entrySet()) {
-            if (entry.getValue().getNombre().equals(nombreCarrera)) {
-                cbxCarrera.setSelectedItem(entry.getKey());
-                break;
-            }
-        }
-        actualizarPromedio();
-    }
-
-    private void actualizarPromedio() {
-        try {
-            double notaP1 = leerNota(txtNotaP1, "Nota P1");
-            double notaP2 = leerNota(txtNotaP2, "Nota P2");
-            double notaP3 = leerNota(txtNotaP3, "Nota P3");
-            double promedio = Estudiante.calcularPromedio(notaP1, notaP2, notaP3);
-
-            txtPromedio.setText(formatearNota(promedio));
-            txtResultado.setText(Estudiante.determinarResultado(promedio));
-            txtResultado.setForeground(promedio >= Estudiante.NOTA_APROBACION
-                    ? new Color(76, 175, 80)
-                    : new Color(239, 83, 80));
-        } catch (Exception ex) {
-            txtPromedio.setText("");
-            txtResultado.setText("");
-            txtResultado.setForeground(UIManager.getColor("TextField.foreground"));
-        }
-    }
-
-    private double leerNota(JTextField campo, String nombre) throws Exception {
-        String texto = campo.getText().trim().replace(',', '.');
-        if (texto.isEmpty()) {
-            throw new Exception("La " + nombre + " es obligatoria.");
-        }
-        double nota;
-        try {
-            nota = Double.parseDouble(texto);
-        } catch (NumberFormatException ex) {
-            throw new Exception("La " + nombre + " debe ser un número decimal válido.");
-        }
-        if (Double.isNaN(nota) || Double.isInfinite(nota)
-                || nota < Estudiante.NOTA_MINIMA || nota > Estudiante.NOTA_MAXIMA) {
-            throw new Exception("La " + nombre + " debe estar entre 0 y 20.");
-        }
-        return nota;
-    }
-
-    private String formatearNota(double nota) {
-        return String.format(Locale.US, "%.2f", nota);
-    }
-
-    private void limpiarFormulario() {
-        txtId.setText("");
-        txtApellidos.setText("");
-        txtNombres.setText("");
-        txtEmail.setText("");
-        txtNotaP1.setText("");
-        txtNotaP2.setText("");
-        txtNotaP3.setText("");
-        txtPromedio.setText("");
-        txtResultado.setText("");
-        txtResultado.setForeground(UIManager.getColor("TextField.foreground"));
-        spnEdad.setValue(20);
-        cbxCarrera.setSelectedIndex(0);
-        tabla.clearSelection();
-    }
-
-    private void actualizarRolLabel() {
-        Rol rol = control.getRol();
-        lblRol.setText("  Sesión: [" + rol + "]  ");
-        lblRol.setForeground(rol == Rol.ADMINISTRADOR ? new Color(76, 175, 80) : new Color(66, 165, 245));
-        lblRol.setFont(new Font("Segoe UI", Font.BOLD, 12));
-    }
-
-    private void estado(String mensaje, Color color) {
+    @Override
+    public void mostrarEstado(String mensaje, Color color) {
         lblEstado.setText(" " + mensaje);
         lblEstado.setForeground(color);
     }
 
-    private JButton boton(String texto, Color color) {
-        JButton btn = new JButton(texto);
-        btn.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        btn.setBackground(color);
-        btn.setForeground(Color.WHITE);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.putClientProperty("JButton.buttonType", "roundRect");
-        return btn;
+    @Override
+    public boolean confirmar(String mensaje, String titulo) {
+        int opcion = JOptionPane.showConfirmDialog(this, mensaje, titulo,
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        return opcion == JOptionPane.YES_OPTION;
     }
 
-    private TitledBorder titulado(String t) {
-        return BorderFactory.createTitledBorder(
-                BorderFactory.createEmptyBorder(4, 4, 4, 4),
-                t, TitledBorder.LEFT, TitledBorder.TOP,
-                new Font("Segoe UI", Font.BOLD, 12));
+    @Override
+    public void actualizarSesion(Rol rol) {
+        lblRol.setText("  Sesión: [" + rol + "]  ");
+        lblRol.setForeground(rol == Rol.ADMINISTRADOR
+                ? new Color(76, 175, 80)
+                : new Color(66, 165, 245));
+        lblRol.setFont(new Font("Segoe UI", Font.BOLD, 12));
     }
 }

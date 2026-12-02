@@ -1,6 +1,7 @@
 package presentacion;
 
 import logica.ControlEstudiante;
+import logica.iterador.IteradorEstudiante;
 import modelo.Carrera;
 import modelo.Estudiante;
 import modelo.FabricaCarreras;
@@ -19,7 +20,8 @@ import java.util.Scanner;
 
 /**
  * Capa de presentacion (Vista) - CRUD de estudiantes con patrones
- * estructurales: Proxy, Bridge y Flyweight.
+ * estructurales y comportamentales: Iterator, Mediator, Proxy, Bridge y
+ * Flyweight.
  */
 public class PruebaCrudEstudiantes {
     private static ControlEstudiante control;
@@ -31,7 +33,7 @@ public class PruebaCrudEstudiantes {
 
         do {
             System.out.println("\n==================================================");
-            System.out.println("  CRUD ESTUDIANTES - PATRONES ESTRUCTURALES");
+            System.out.println("  CRUD ESTUDIANTES - PATRONES COMPORTAMENTALES Y ESTRUCTURALES");
             System.out.println("  Rol actual: " + control.getRol());
             System.out.println("==================================================");
             System.out.println("1. [RF-01] Registrar estudiante");
@@ -41,7 +43,8 @@ public class PruebaCrudEstudiantes {
             System.out.println("5. [PROXY] Ver bitácora de accesos");
             System.out.println("6. [FLYWEIGHT] Ver pool de carreras compartidas");
             System.out.println("7. [PROXY] Cambiar rol de usuario");
-            System.out.println("8. Salir");
+            System.out.println("8. [ITERATOR] Recorrer estudiantes con iteradores");
+            System.out.println("9. Salir");
             System.out.print("Seleccione una opción: ");
 
             try {
@@ -54,13 +57,14 @@ public class PruebaCrudEstudiantes {
                     case 5: onBitacora(); break;
                     case 6: onFlyweight(); break;
                     case 7: control.cambiarRol(seleccionarRol()); break;
-                    case 8: System.out.println("Saliendo del sistema..."); break;
+                    case 8: onIterador(); break;
+                    case 9: System.out.println("Saliendo del sistema..."); break;
                     default: System.out.println("[!] Opción inválida. Intente de nuevo.");
                 }
             } catch (NumberFormatException e) {
-                System.out.println("[!] Error: Debe ingresar un número del 1 al 8.");
+                System.out.println("[!] Error: Debe ingresar un número del 1 al 9.");
             }
-        } while (opcion != 8);
+        } while (opcion != 9);
     }
 
     private static Rol seleccionarRol() {
@@ -113,14 +117,21 @@ public class PruebaCrudEstudiantes {
         return Double.parseDouble(scanner.nextLine().trim().replace(',', '.'));
     }
 
-    // RF-04: Listar usando el patron Bridge
+    // RF-04: Listar usando el patron Bridge + Iterator
     private static void onListar() {
         System.out.println("\n--- [RF-04] LISTA DE ESTUDIANTES ---");
-        List<Estudiante> lista = control.listarTodos();
-        if (lista.isEmpty()) {
+        if (!control.iteradorTodos().tieneSiguiente()) {
             System.out.println("No hay estudiantes registrados.");
             return;
         }
+
+        // PATRON ITERATOR: el reporte recibe un iterador, no una lista.
+        IteradorEstudiante iterador = seleccionarIterador();
+        if (!iterador.tieneSiguiente()) {
+            System.out.println("El criterio seleccionado no devolvió estudiantes.");
+            return;
+        }
+
         System.out.print("Tipo de reporte (1=Completo, 2=Resumido): ");
         String tipo = scanner.nextLine().trim();
         System.out.print("Formato (1=Tabla, 2=CSV, 3=JSON, 4=PDF): ");
@@ -139,7 +150,52 @@ public class PruebaCrudEstudiantes {
                 ? new ReporteResumido(formato)
                 : new ReporteCompleto(formato);
 
-        System.out.println(reporte.generar(lista));
+        System.out.println(reporte.generar(iterador));
+    }
+
+    /**
+     * Pregunta el criterio y devuelve el iterador concreto correspondiente.
+     * El resto del programa solo usa tieneSiguiente()/siguiente().
+     */
+    private static IteradorEstudiante seleccionarIterador() {
+        System.out.println("Criterio del iterador:");
+        System.out.println("  1. Todos los estudiantes");
+        System.out.println("  2. Solo aprobados");
+        System.out.println("  3. Solo no aprobados");
+        System.out.println("  4. Por carrera");
+        System.out.print("Opción: ");
+        String opcion = scanner.nextLine().trim();
+        switch (opcion) {
+            case "2": return control.iteradorAprobados();
+            case "3": return control.iteradorNoAprobados();
+            case "4":
+                System.out.print("Código de carrera " + FabricaCarreras.getCodigosDisponibles() + ": ");
+                return control.iteradorPorCarrera(scanner.nextLine());
+            default: return control.iteradorTodos();
+        }
+    }
+
+    // [ITERATOR] Demostracion explicita del recorrido y de reiniciar()
+    private static void onIterador() {
+        System.out.println("\n--- [ITERATOR] RECORRIDO CON ITERADOR ---");
+        IteradorEstudiante iterador = seleccionarIterador();
+
+        int numero = 0;
+        System.out.println("Recorrido con tieneSiguiente()/siguiente():");
+        while (iterador.tieneSiguiente()) {
+            Estudiante e = iterador.siguiente();
+            numero++;
+            System.out.println("  " + numero + ". " + e.getId()
+                    + " | " + e.getNombreCompleto()
+                    + " | Promedio: " + e.getPromedioFormateado()
+                    + " | " + e.getResultado()
+                    + " | Carrera: " + e.getCarrera().getCodigo());
+        }
+        System.out.println("Total recorrido por el iterador: " + numero);
+
+        iterador.reiniciar();
+        System.out.println("Despues de reiniciar(): tieneSiguiente() = "
+                + iterador.tieneSiguiente());
     }
 
     // RF-02: Actualizar (Mantiene el ID intacto)
@@ -206,21 +262,24 @@ public class PruebaCrudEstudiantes {
         for (String linea : log) System.out.println(linea);
     }
 
-    // Flyweight: estadisticas del pool
+    // Flyweight: estadisticas del pool (recorrido con Iterator)
     private static void onFlyweight() {
         System.out.println("\n--- [FLYWEIGHT] POOL DE CARRERAS ---");
         for (Map.Entry<String, Carrera> e : FabricaCarreras.getPool().entrySet()) {
             System.out.println(e.getKey() + " -> " + e.getValue().getNombre()
                     + " | objeto @" + Integer.toHexString(System.identityHashCode(e.getValue())));
         }
-        List<Estudiante> lista = control.listarTodos();
-        System.out.println("Estudiantes registrados        : " + lista.size());
-        System.out.println("Solicitudes a la fábrica       : " + FabricaCarreras.getSolicitudes());
-        System.out.println("Objetos Carrera realmente creados: " + FabricaCarreras.getInstanciasCreadas());
+        IteradorEstudiante iterador = control.iteradorTodos();
+        int total = 0;
         System.out.println("Estudiantes y su carrera compartida:");
-        for (Estudiante e : lista) {
+        while (iterador.tieneSiguiente()) {
+            Estudiante e = iterador.siguiente();
+            total++;
             System.out.println("  " + e.getCarrera().describir(e.getId(), e.getNombreCompleto())
                     + " -> @" + Integer.toHexString(System.identityHashCode(e.getCarrera())));
         }
+        System.out.println("Estudiantes registrados        : " + total);
+        System.out.println("Solicitudes a la fábrica       : " + FabricaCarreras.getSolicitudes());
+        System.out.println("Objetos Carrera realmente creados: " + FabricaCarreras.getInstanciasCreadas());
     }
 }

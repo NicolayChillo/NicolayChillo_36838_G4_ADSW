@@ -117,6 +117,14 @@ public class Estudiante {
         return determinarResultado(getPromedio());
     }
 
+    /**
+     * Indica si el estudiante aprobo segun su promedio.
+     * Se usa, por ejemplo, en el iterador de aprobados.
+     */
+    public boolean esAprobado() {
+        return getPromedio() >= NOTA_APROBACION;
+    }
+
     /** Nombre completo para visualizacion: nombres seguidos de apellidos. */
     public String getNombreCompleto() {
         return (nombres + " " + apellidos).trim();
