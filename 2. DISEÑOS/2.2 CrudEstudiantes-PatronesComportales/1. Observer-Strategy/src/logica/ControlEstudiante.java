@@ -6,6 +6,7 @@ import modelo.Carrera;
 import modelo.Estudiante;
 import modelo.FabricaCarreras;
 import modelo.Rol;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -16,6 +17,8 @@ import java.util.regex.Pattern;
  *   concreta es el ProxyRepositorioEstudiante, no el repositorio real.
  * - FLYWEIGHT: obtiene las carreras desde la FabricaCarreras, de modo que
  *   los estudiantes de una misma carrera comparten un solo objeto Carrera.
+ * - OBSERVER: actua como Sujeto (Observable). Notifica a sus observadores
+ *   despues de cada operacion CRUD exitosa.
  *
  * Reglas de negocio de los datos del estudiante:
  *  - ID obligatorio y unico.
@@ -33,9 +36,13 @@ public class ControlEstudiante {
             Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$");
 
     private final IRepositorioEstudiante repositorio;
+    private final List<ObservadorEstudiante> observadores = new ArrayList<>();
 
     public ControlEstudiante(Rol rol) {
         this.repositorio = new ProxyRepositorioEstudiante(rol);
+        // PATRON OBSERVER: observadores registrados por defecto.
+        agregarObservador(new ObservadorLogConsola());
+        agregarObservador(new ObservadorEstadisticas());
     }
 
     /**
@@ -92,8 +99,10 @@ public class ControlEstudiante {
             throw new Exception("Ya existe un estudiante con el ID " + id + ".");
         }
         Carrera carrera = FabricaCarreras.obtenerCarrera(codigoCarrera); // Flyweight compartido
-        repositorio.guardar(new Estudiante(id, apellidos, nombres, email,
-                notaP1, notaP2, notaP3, edad, carrera));
+        Estudiante nuevo = new Estudiante(id, apellidos, nombres, email,
+                notaP1, notaP2, notaP3, edad, carrera);
+        repositorio.guardar(nuevo);
+        notificarObservadores(ObservadorEstudiante.REGISTRADO, nuevo);
     }
 
     // RF-02
@@ -106,8 +115,13 @@ public class ControlEstudiante {
         nombres = nombres.trim();
         email = email.trim();
         Carrera carrera = FabricaCarreras.obtenerCarrera(codigoCarrera);
-        return repositorio.actualizar(new Estudiante(id, apellidos, nombres, email,
-                notaP1, notaP2, notaP3, edad, carrera));
+        Estudiante actualizado = new Estudiante(id, apellidos, nombres, email,
+                notaP1, notaP2, notaP3, edad, carrera);
+        boolean ok = repositorio.actualizar(actualizado);
+        if (ok) {
+            notificarObservadores(ObservadorEstudiante.ACTUALIZADO, actualizado);
+        }
+        return ok;
     }
 
     // RF-03
@@ -115,7 +129,42 @@ public class ControlEstudiante {
         if (id == null || id.trim().isEmpty()) {
             throw new Exception("Debe especificar un ID para eliminar.");
         }
-        return repositorio.eliminar(id.trim());
+        String idLimpio = id.trim();
+        Estudiante eliminado = repositorio.listarTodos().stream()
+                .filter(e -> e.getId().equals(idLimpio))
+                .findFirst()
+                .orElse(null);
+        boolean ok = repositorio.eliminar(idLimpio);
+        if (ok) {
+            notificarObservadores(ObservadorEstudiante.ELIMINADO, eliminado);
+        }
+        return ok;
+    }
+
+    // PATRON OBSERVER - Metodos del Sujeto (Observable)
+    public void agregarObservador(ObservadorEstudiante observador) {
+        if (observador != null && !observadores.contains(observador)) {
+            observadores.add(observador);
+        }
+    }
+
+    public void eliminarObservador(ObservadorEstudiante observador) {
+        observadores.remove(observador);
+    }
+
+    public void notificarObservadores(String evento, Estudiante estudiante) {
+        for (ObservadorEstudiante observador : new ArrayList<>(observadores)) {
+            try {
+                observador.actualizar(evento, estudiante);
+            } catch (RuntimeException ex) {
+                System.err.println("[OBSERVER] Error en "
+                        + observador.getClass().getSimpleName() + ": " + ex.getMessage());
+            }
+        }
+    }
+
+    public List<ObservadorEstudiante> getObservadores() {
+        return List.copyOf(observadores);
     }
 
     // RF-04

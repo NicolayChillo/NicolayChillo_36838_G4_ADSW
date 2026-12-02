@@ -2,7 +2,6 @@ package modelo;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.Locale;
 
 /**
  * Contexto del patron FLYWEIGHT.
@@ -10,19 +9,27 @@ import java.util.Locale;
  * Guarda el ESTADO EXTRINSECO (datos propios de cada estudiante) y una
  * REFERENCIA al flyweight Carrera, que es compartido entre estudiantes.
  *
+ * PATRON STRATEGY: el calculo del promedio se delega en una
+ * EstrategiaPromedio. Por defecto se usa PromedioSimple para conservar
+ * el comportamiento original del sistema.
+ *
  * Reglas del modelo:
  *  - ID: obligatorio y unico (la unicidad la valida ControlEstudiante).
  *  - apellidos, nombres y email: obligatorios.
  *  - email: formato valido usuario@dominio.
  *  - notaP1, notaP2, notaP3: decimales obligatorios entre 0 y 20.
- *  - promedio: (notaP1 + notaP2 + notaP3) / 3, calculado con 2 decimales.
- *    El usuario no lo edita.
+ *  - promedio: calculado por la EstrategiaPromedio activa con 2 decimales
+ *    (PromedioSimple por defecto). El usuario no lo edita.
  *  - resultado: "Aprobado" si promedio >= 14; "No aprobado" en caso contrario.
  */
 public class Estudiante {
     public static final double NOTA_MINIMA = 0.0;
     public static final double NOTA_MAXIMA = 20.0;
     public static final double NOTA_APROBACION = 14.0;
+    public static final String RESULTADO_APROBADO = "Aprobado";
+    public static final String RESULTADO_NO_APROBADO = "No aprobado";
+
+    private static final EstrategiaPromedio PROMEDIO_SIMPLE = new PromedioSimple();
 
     private String id;
     private String apellidos;
@@ -33,10 +40,21 @@ public class Estudiante {
     private double notaP3;
     private int edad;
     private Carrera carrera; // referencia compartida (Flyweight)
+    private EstrategiaPromedio estrategiaPromedio; // Strategy
 
     public Estudiante(String id, String apellidos, String nombres, String email,
                       double notaP1, double notaP2, double notaP3,
                       int edad, Carrera carrera) {
+        this(id, apellidos, nombres, email, notaP1, notaP2, notaP3,
+                edad, carrera, PROMEDIO_SIMPLE);
+    }
+
+    /**
+     * Constructor que permite inyectar una estrategia de promedio diferente.
+     */
+    public Estudiante(String id, String apellidos, String nombres, String email,
+                      double notaP1, double notaP2, double notaP3,
+                      int edad, Carrera carrera, EstrategiaPromedio estrategiaPromedio) {
         this.id = id;
         this.apellidos = apellidos;
         this.nombres = nombres;
@@ -46,6 +64,7 @@ public class Estudiante {
         this.notaP3 = notaP3;
         this.edad = edad;
         this.carrera = carrera;
+        setEstrategiaPromedio(estrategiaPromedio);
     }
 
     /**
@@ -66,20 +85,18 @@ public class Estudiante {
     }
 
     /**
-     * Calcula el promedio de las tres notas con 2 decimales (redondeo HALF_UP).
+     * Calcula el promedio con la estrategia simple. Se conserva por
+     * compatibilidad con la vista (vista previa) y con codigo anterior.
      */
     public static double calcularPromedio(double notaP1, double notaP2, double notaP3) {
-        BigDecimal suma = BigDecimal.valueOf(notaP1)
-                .add(BigDecimal.valueOf(notaP2))
-                .add(BigDecimal.valueOf(notaP3));
-        return suma.divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_UP).doubleValue();
+        return PROMEDIO_SIMPLE.calcular(notaP1, notaP2, notaP3).doubleValue();
     }
 
     /**
      * Determina el resultado academico a partir del promedio.
      */
     public static String determinarResultado(double promedio) {
-        return promedio >= NOTA_APROBACION ? "Aprobado" : "No aprobado";
+        return promedio >= NOTA_APROBACION ? RESULTADO_APROBADO : RESULTADO_NO_APROBADO;
     }
 
     // Getters y Setters
@@ -102,14 +119,34 @@ public class Estudiante {
     public Carrera getCarrera() { return carrera; }
     public void setCarrera(Carrera carrera) { this.carrera = carrera; }
 
-    /** Promedio calculado (solo lectura para el usuario). */
+    /** Promedio calculado con la estrategia activa (solo lectura para el usuario). */
     public double getPromedio() {
-        return calcularPromedio(notaP1, notaP2, notaP3);
+        return getPromedioBigDecimal().doubleValue();
+    }
+
+    /** Promedio calculado con la estrategia activa, con 2 decimales. */
+    public BigDecimal getPromedioBigDecimal() {
+        return estrategiaPromedio.calcular(notaP1, notaP2, notaP3)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     /** Promedio con exactamente 2 decimales para mostrar en pantalla/reportes. */
     public String getPromedioFormateado() {
-        return String.format(Locale.US, "%.2f", getPromedio());
+        return getPromedioBigDecimal().toPlainString();
+    }
+
+    public EstrategiaPromedio getEstrategiaPromedio() {
+        return estrategiaPromedio;
+    }
+
+    /**
+     * Permite cambiar dinamicamente la estrategia de calculo del promedio.
+     * Si se pasa null se restaura PromedioSimple.
+     */
+    public void setEstrategiaPromedio(EstrategiaPromedio estrategiaPromedio) {
+        this.estrategiaPromedio = (estrategiaPromedio != null)
+                ? estrategiaPromedio
+                : PROMEDIO_SIMPLE;
     }
 
     /** Resultado calculado (solo lectura para el usuario). */
