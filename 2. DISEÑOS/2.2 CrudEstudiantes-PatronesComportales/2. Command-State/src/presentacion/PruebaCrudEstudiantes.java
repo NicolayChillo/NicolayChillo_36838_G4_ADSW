@@ -5,6 +5,7 @@ import modelo.Carrera;
 import modelo.Estudiante;
 import modelo.FabricaCarreras;
 import modelo.Rol;
+import modelo.estados.TransicionEstado;
 import presentacion.reportes.FormatoCSV;
 import presentacion.reportes.FormatoJSON;
 import presentacion.reportes.FormatoPDF;
@@ -19,7 +20,7 @@ import java.util.Scanner;
 
 /**
  * Capa de presentacion (Vista) - CRUD de estudiantes con patrones
- * estructurales: Proxy, Bridge y Flyweight.
+ * estructurales (Proxy, Bridge, Flyweight) y comportamentales (Command, State).
  */
 public class PruebaCrudEstudiantes {
     private static ControlEstudiante control;
@@ -31,36 +32,44 @@ public class PruebaCrudEstudiantes {
 
         do {
             System.out.println("\n==================================================");
-            System.out.println("  CRUD ESTUDIANTES - PATRONES ESTRUCTURALES");
+            System.out.println("  CRUD ESTUDIANTES - PATRONES DE DISEÑO");
             System.out.println("  Rol actual: " + control.getRol());
             System.out.println("==================================================");
-            System.out.println("1. [RF-01] Registrar estudiante");
-            System.out.println("2. [RF-04] Listar estudiantes (Bridge: reporte + formato)");
-            System.out.println("3. [RF-02] Actualizar estudiante (ID no editable)");
-            System.out.println("4. [RF-03] Eliminar estudiante");
-            System.out.println("5. [PROXY] Ver bitácora de accesos");
-            System.out.println("6. [FLYWEIGHT] Ver pool de carreras compartidas");
-            System.out.println("7. [PROXY] Cambiar rol de usuario");
-            System.out.println("8. Salir");
+            System.out.println("1.  [RF-01] Registrar estudiante");
+            System.out.println("2.  [RF-04] Listar estudiantes (Bridge: reporte + formato)");
+            System.out.println("3.  [RF-02] Actualizar estudiante (ID no editable)");
+            System.out.println("4.  [RF-03] Eliminar estudiante");
+            System.out.println("5.  [STATE] Cambiar estado académico (Activo/Suspendido/Egresado/Retirado)");
+            System.out.println("6.  [COMMAND] Deshacer última operación (Undo)");
+            System.out.println("7.  [COMMAND] Rehacer operación (Redo)");
+            System.out.println("8.  [COMMAND] Ver historial de comandos");
+            System.out.println("9.  [PROXY] Ver bitácora de accesos");
+            System.out.println("10. [FLYWEIGHT] Ver pool de carreras compartidas");
+            System.out.println("11. [PROXY] Cambiar rol de usuario");
+            System.out.println("12. Salir");
             System.out.print("Seleccione una opción: ");
 
             try {
                 opcion = Integer.parseInt(scanner.nextLine().trim());
                 switch (opcion) {
-                    case 1: onAgregar(); break;
-                    case 2: onListar(); break;
-                    case 3: onActualizar(); break;
-                    case 4: onEliminar(); break;
-                    case 5: onBitacora(); break;
-                    case 6: onFlyweight(); break;
-                    case 7: control.cambiarRol(seleccionarRol()); break;
-                    case 8: System.out.println("Saliendo del sistema..."); break;
+                    case 1:  onAgregar(); break;
+                    case 2:  onListar(); break;
+                    case 3:  onActualizar(); break;
+                    case 4:  onEliminar(); break;
+                    case 5:  onCambiarEstado(); break;
+                    case 6:  onDeshacer(); break;
+                    case 7:  onRehacer(); break;
+                    case 8:  onHistorialComandos(); break;
+                    case 9:  onBitacora(); break;
+                    case 10: onFlyweight(); break;
+                    case 11: control.cambiarRol(seleccionarRol()); break;
+                    case 12: System.out.println("Saliendo del sistema..."); break;
                     default: System.out.println("[!] Opción inválida. Intente de nuevo.");
                 }
             } catch (NumberFormatException e) {
-                System.out.println("[!] Error: Debe ingresar un número del 1 al 8.");
+                System.out.println("[!] Error: Debe ingresar un número del 1 al 12.");
             }
-        } while (opcion != 8);
+        } while (opcion != 12);
     }
 
     private static Rol seleccionarRol() {
@@ -173,6 +182,8 @@ public class PruebaCrudEstudiantes {
             System.out.println("[ERROR DE VALIDACIÓN]: La edad y las notas deben ser numéricas.");
         } catch (SecurityException ex) {
             System.out.println("[PROXY]: " + ex.getMessage());
+        } catch (IllegalStateException ex) {
+            System.out.println("[STATE]: " + ex.getMessage());
         } catch (Exception ex) {
             System.out.println("[ERROR]: " + ex.getMessage());
         }
@@ -194,6 +205,74 @@ public class PruebaCrudEstudiantes {
         } catch (Exception ex) {
             System.out.println("[ERROR]: " + ex.getMessage());
         }
+    }
+
+    // State: cambiar estado academico
+    private static void onCambiarEstado() {
+        System.out.println("\n--- [STATE] CAMBIAR ESTADO ACADÉMICO ---");
+        try {
+            System.out.print("Ingrese el ID del estudiante: ");
+            String id = scanner.nextLine();
+            System.out.println("Transiciones disponibles:");
+            System.out.println("1. Activar / Reactivar");
+            System.out.println("2. Suspender");
+            System.out.println("3. Graduar (Egresado)");
+            System.out.println("4. Retirar");
+            System.out.print("Seleccione una transición: ");
+            String op = scanner.nextLine().trim();
+
+            TransicionEstado transicion;
+            switch (op) {
+                case "1": transicion = TransicionEstado.ACTIVAR;   break;
+                case "2": transicion = TransicionEstado.SUSPENDER; break;
+                case "3": transicion = TransicionEstado.GRADUAR;   break;
+                case "4": transicion = TransicionEstado.RETIRAR;   break;
+                default:
+                    System.out.println("[!] Transición inválida.");
+                    return;
+            }
+            String nuevoEstado = control.cambiarEstadoEstudiante(id, transicion);
+            System.out.println("[OK] Estado actualizado a: " + nuevoEstado);
+        } catch (SecurityException ex) {
+            System.out.println("[PROXY]: " + ex.getMessage());
+        } catch (IllegalStateException ex) {
+            System.out.println("[STATE]: " + ex.getMessage());
+        } catch (Exception ex) {
+            System.out.println("[ERROR]: " + ex.getMessage());
+        }
+    }
+
+    // Command: Undo / Redo / Historial
+    private static void onDeshacer() {
+        System.out.println("\n--- [COMMAND] DESHACER ---");
+        try {
+            System.out.println("[OK] Deshecho: " + control.deshacer());
+        } catch (SecurityException ex) {
+            System.out.println("[PROXY]: " + ex.getMessage());
+        } catch (Exception ex) {
+            System.out.println("[COMMAND]: " + ex.getMessage());
+        }
+    }
+
+    private static void onRehacer() {
+        System.out.println("\n--- [COMMAND] REHACER ---");
+        try {
+            System.out.println("[OK] Rehecho: " + control.rehacer());
+        } catch (SecurityException ex) {
+            System.out.println("[PROXY]: " + ex.getMessage());
+        } catch (Exception ex) {
+            System.out.println("[COMMAND]: " + ex.getMessage());
+        }
+    }
+
+    private static void onHistorialComandos() {
+        System.out.println("\n--- [COMMAND] HISTORIAL DE COMANDOS ---");
+        List<String> historial = control.obtenerHistorialComandos();
+        if (historial.isEmpty()) {
+            System.out.println("Sin comandos ejecutados todavía.");
+            return;
+        }
+        for (String linea : historial) System.out.println(linea);
     }
 
     // Proxy: bitacora

@@ -17,12 +17,13 @@ public class ReporteResumido extends ReporteEstudiantes {
 
     @Override
     protected List<String> columnas() {
-        return List.of("ID", "Apellidos", "Nombres", "Promedio", "Resultado", "Carrera");
+        return List.of("ID", "Apellidos", "Nombres", "Promedio", "Resultado", "Estado", "Carrera");
     }
 
     @Override
     protected List<String> valores(Estudiante e) {
         return List.of(e.getId(), e.getApellidos(), e.getNombres(),
-                e.getPromedioFormateado(), e.getResultado(), e.getCarrera().getCodigo());
+                e.getPromedioFormateado(), e.getResultado(), e.getNombreEstado(),
+                e.getCarrera().getCodigo());
     }
 }

@@ -83,6 +83,11 @@ public class ProxyRepositorioEstudiante implements IRepositorioEstudiante {
     }
 
     @Override
+    public Estudiante buscarPorId(String id) {
+        return getRepositorioReal().buscarPorId(id);
+    }
+
+    @Override
     public boolean existe(String id) {
         return getRepositorioReal().existe(id);
     }

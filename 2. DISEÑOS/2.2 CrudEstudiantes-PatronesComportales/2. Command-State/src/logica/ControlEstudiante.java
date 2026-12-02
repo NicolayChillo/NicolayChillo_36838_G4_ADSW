@@ -2,10 +2,16 @@ package logica;
 
 import datos.IRepositorioEstudiante;
 import datos.ProxyRepositorioEstudiante;
+import logica.comandos.ComandoActualizarEstudiante;
+import logica.comandos.ComandoCambiarEstadoEstudiante;
+import logica.comandos.ComandoEliminarEstudiante;
+import logica.comandos.ComandoRegistrarEstudiante;
+import logica.comandos.GestorComandos;
 import modelo.Carrera;
 import modelo.Estudiante;
 import modelo.FabricaCarreras;
 import modelo.Rol;
+import modelo.estados.TransicionEstado;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -16,6 +22,10 @@ import java.util.regex.Pattern;
  *   concreta es el ProxyRepositorioEstudiante, no el repositorio real.
  * - FLYWEIGHT: obtiene las carreras desde la FabricaCarreras, de modo que
  *   los estudiantes de una misma carrera comparten un solo objeto Carrera.
+ * - COMMAND: encapsula las operaciones de escritura (registrar, actualizar,
+ *   eliminar y cambiar estado) mediante GestorComandos para soportar Undo/Redo.
+ * - STATE: delega en EstadoEstudiante la validación de edición y las
+ *   transiciones académicas (Activo, Suspendido, Egresado, Retirado).
  *
  * Reglas de negocio de los datos del estudiante:
  *  - ID obligatorio y unico.
@@ -33,6 +43,7 @@ public class ControlEstudiante {
             Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$");
 
     private final IRepositorioEstudiante repositorio;
+    private final GestorComandos gestorComandos = new GestorComandos();
 
     public ControlEstudiante(Rol rol) {
         this.repositorio = new ProxyRepositorioEstudiante(rol);
@@ -79,7 +90,7 @@ public class ControlEstudiante {
         }
     }
 
-    // RF-01
+    // RF-01 (via Command)
     public void agregarEstudiante(String id, String apellidos, String nombres, String email,
                                   double notaP1, double notaP2, double notaP3,
                                   int edad, String codigoCarrera) throws Exception {
@@ -92,35 +103,110 @@ public class ControlEstudiante {
             throw new Exception("Ya existe un estudiante con el ID " + id + ".");
         }
         Carrera carrera = FabricaCarreras.obtenerCarrera(codigoCarrera); // Flyweight compartido
-        repositorio.guardar(new Estudiante(id, apellidos, nombres, email,
-                notaP1, notaP2, notaP3, edad, carrera));
+        Estudiante nuevo = new Estudiante(id, apellidos, nombres, email,
+                notaP1, notaP2, notaP3, edad, carrera);
+        gestorComandos.ejecutar(new ComandoRegistrarEstudiante(repositorio, nuevo));
     }
 
-    // RF-02
+    // RF-02 (via Command + validación State)
     public boolean actualizarEstudiante(String id, String apellidos, String nombres, String email,
                                         double notaP1, double notaP2, double notaP3,
                                         int edad, String codigoCarrera) throws Exception {
         validarDatos(id, apellidos, nombres, email, notaP1, notaP2, notaP3, edad);
         id = id.trim();
+        Estudiante anterior = repositorio.buscarPorId(id);
+        if (anterior == null) {
+            return false;
+        }
         apellidos = apellidos.trim();
         nombres = nombres.trim();
         email = email.trim();
         Carrera carrera = FabricaCarreras.obtenerCarrera(codigoCarrera);
-        return repositorio.actualizar(new Estudiante(id, apellidos, nombres, email,
-                notaP1, notaP2, notaP3, edad, carrera));
+        Estudiante actualizado = new Estudiante(id, apellidos, nombres, email,
+                notaP1, notaP2, notaP3, edad, carrera, anterior.getEstado());
+        return gestorComandos.ejecutar(
+                new ComandoActualizarEstudiante(repositorio, anterior, actualizado));
     }
 
-    // RF-03
+    // RF-03 (via Command)
     public boolean eliminarEstudiante(String id) throws Exception {
         if (id == null || id.trim().isEmpty()) {
             throw new Exception("Debe especificar un ID para eliminar.");
         }
-        return repositorio.eliminar(id.trim());
+        String idLimpio = id.trim();
+        Estudiante actual = repositorio.buscarPorId(idLimpio);
+        if (actual == null) {
+            return false;
+        }
+        return gestorComandos.ejecutar(new ComandoEliminarEstudiante(repositorio, actual));
+    }
+
+    // Patrón State + Command: transición de estado académico
+    public String cambiarEstadoEstudiante(String id, TransicionEstado transicion) throws Exception {
+        if (id == null || id.trim().isEmpty()) {
+            throw new Exception("Debe especificar un ID para cambiar el estado.");
+        }
+        if (transicion == null) {
+            throw new Exception("Debe indicar una transición de estado válida.");
+        }
+        String idLimpio = id.trim();
+        Estudiante actual = repositorio.buscarPorId(idLimpio);
+        if (actual == null) {
+            throw new Exception("No existe un estudiante con el ID " + idLimpio + ".");
+        }
+        gestorComandos.ejecutar(
+                new ComandoCambiarEstadoEstudiante(repositorio, actual, transicion));
+        Estudiante actualizado = repositorio.buscarPorId(idLimpio);
+        return actualizado != null ? actualizado.getNombreEstado() : actual.getNombreEstado();
     }
 
     // RF-04
     public List<Estudiante> listarTodos() {
         return repositorio.listarTodos();
+    }
+
+    public Estudiante buscarPorId(String id) {
+        if (id == null || id.trim().isEmpty()) {
+            return null;
+        }
+        return repositorio.buscarPorId(id.trim());
+    }
+
+    // Operaciones del patrón Command (Undo / Redo / Historial)
+    public String deshacer() throws Exception {
+        return gestorComandos.deshacer();
+    }
+
+    public String rehacer() throws Exception {
+        return gestorComandos.rehacer();
+    }
+
+    public boolean puedeDeshacer() {
+        return gestorComandos.puedeDeshacer();
+    }
+
+    public boolean puedeRehacer() {
+        return gestorComandos.puedeRehacer();
+    }
+
+    public String getDescripcionDeshacer() {
+        return gestorComandos.getDescripcionDeshacer();
+    }
+
+    public String getDescripcionRehacer() {
+        return gestorComandos.getDescripcionRehacer();
+    }
+
+    public int getTotalDeshacer() {
+        return gestorComandos.getTotalDeshacer();
+    }
+
+    public int getTotalRehacer() {
+        return gestorComandos.getTotalRehacer();
+    }
+
+    public List<String> obtenerHistorialComandos() {
+        return gestorComandos.getHistorial();
     }
 
     // Bitacora registrada por el Proxy

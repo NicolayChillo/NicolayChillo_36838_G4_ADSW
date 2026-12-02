@@ -6,6 +6,7 @@ import logica.ControlEstudiante;
 import modelo.Estudiante;
 import modelo.FabricaCarreras;
 import modelo.Rol;
+import modelo.estados.TransicionEstado;
 
 import javax.swing.*;
 import javax.swing.border.TitledBorder;
@@ -24,10 +25,12 @@ import java.util.Locale;
  *  - Controlador: ControlEstudiante
  *  - Modelo: Estudiante, Carrera, FabricaCarreras
  *
- * Preserva los patrones estructurales:
+ * Preserva los patrones estructurales e incorpora los comportamentales:
  *  - Proxy: Autenticación, protección de escritura, log de bitácora
  *  - Flyweight: Carreras compartidas en pool
  *  - Bridge: Reportes y Formatos desacoplados
+ *  - Command: Operaciones reversibles (Deshacer / Rehacer) e historial
+ *  - State: Estados académicos del estudiante (Activo, Suspendido, Egresado, Retirado)
  */
 public class VentanaPrincipal extends JFrame {
 
@@ -43,16 +46,17 @@ public class VentanaPrincipal extends JFrame {
     private final JComboBox<String> cbxCarrera = new JComboBox<>(
             new String[]{"SOF", "TI", "MEC", "ELE"});
 
-    // Notas y campos calculados (promedio y resultado no son editables)
+    // Notas y campos calculados / de solo lectura
     private final JTextField txtNotaP1 = new JTextField(6);
     private final JTextField txtNotaP2 = new JTextField(6);
     private final JTextField txtNotaP3 = new JTextField(6);
     private final JTextField txtPromedio = new JTextField(8);
     private final JTextField txtResultado = new JTextField(10);
+    private final JTextField txtEstadoAcademico = new JTextField(10);
 
     private final DefaultTableModel modeloTabla = new DefaultTableModel(
             new String[]{"ID", "Apellidos", "Nombres", "Email",
-                    "P1", "P2", "P3", "Promedio", "Resultado", "Edad", "Carrera"}, 0) {
+                    "P1", "P2", "P3", "Promedio", "Resultado", "Estado", "Edad", "Carrera"}, 0) {
         @Override public boolean isCellEditable(int r, int c) { return false; }
     };
     private final JTable tabla = new JTable(modeloTabla);
@@ -61,16 +65,19 @@ public class VentanaPrincipal extends JFrame {
     private PanelReporte panelReporte;
     private PanelFlyweight panelFlyweight;
     private PanelBitacora panelBitacora;
+    private PanelHistorialComandos panelComandos;
 
-    // Barra de estado
+    // Barra de estado y botones Command
     private final JLabel lblEstado = new JLabel(" Sistema listo.");
     private final JLabel lblRol = new JLabel();
     private final JButton btnTema = new JButton("☀ Modo Claro");
+    private final JButton btnDeshacer = new JButton("↩ Deshacer");
+    private final JButton btnRehacer = new JButton("↪ Rehacer");
 
     public VentanaPrincipal() {
-        super("Gestión de Estudiantes — Patrones Estructurales (Proxy · Flyweight · Bridge)");
+        super("Gestión de Estudiantes — Patrones (Proxy · Flyweight · Bridge · Command · State)");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(1050, 700));
+        setMinimumSize(new Dimension(1120, 740));
     }
 
     public void iniciar() {
@@ -85,9 +92,11 @@ public class VentanaPrincipal extends JFrame {
         panelReporte = new PanelReporte(control);
         panelFlyweight = new PanelFlyweight(control);
         panelBitacora = new PanelBitacora(control);
+        panelComandos = new PanelHistorialComandos(control, this::sincronizarDespuesDeComando);
 
         initUI();
         actualizarRolLabel();
+        actualizarBotonesCommand();
         pack();
         setLocationRelativeTo(null);
         setVisible(true);
@@ -112,6 +121,10 @@ public class VentanaPrincipal extends JFrame {
         txtResultado.setEditable(false);
         txtResultado.setFocusable(false);
         txtResultado.setToolTipText("Calculado automáticamente: Aprobado si el promedio es >= 14.");
+        txtEstadoAcademico.setEditable(false);
+        txtEstadoAcademico.setFocusable(false);
+        txtEstadoAcademico.setText("Activo");
+        txtEstadoAcademico.setToolTipText("Patrón State: controla si se puede editar y las transiciones válidas.");
 
         // Recalcular promedio/resultado mientras se escriben las notas
         DocumentListener recalculo = new DocumentListener() {
@@ -132,12 +145,14 @@ public class VentanaPrincipal extends JFrame {
         tabs.addTab("📊  Reportes (Bridge)", panelReporte);
         tabs.addTab("🔗  Pool Flyweight", panelFlyweight);
         tabs.addTab("🛡  Bitácora (Proxy)", panelBitacora);
+        tabs.addTab("↩  Comandos (Command)", panelComandos);
         tabs.setFont(new Font("Segoe UI", Font.BOLD, 13));
 
         tabs.addChangeListener(e -> {
             int idx = tabs.getSelectedIndex();
             if (idx == 2) panelFlyweight.actualizar();
             if (idx == 3) panelBitacora.refrescar();
+            if (idx == 4) panelComandos.refrescar();
         });
 
         add(tabs, BorderLayout.CENTER);
@@ -159,7 +174,7 @@ public class VentanaPrincipal extends JFrame {
         pnlIzq.setOpaque(false);
         JLabel lblTitulo = new JLabel("🎓 CRUD Estudiantes");
         lblTitulo.setFont(new Font("Segoe UI", Font.BOLD, 17));
-        JLabel lblSub = new JLabel("|   Arquitectura MVC + Patrones Estructurales");
+        JLabel lblSub = new JLabel("|   MVC + Proxy · Flyweight · Bridge · Command · State");
         lblSub.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         lblSub.setForeground(Color.GRAY);
         pnlIzq.add(lblTitulo);
@@ -167,6 +182,15 @@ public class VentanaPrincipal extends JFrame {
 
         JPanel pnlDer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         pnlDer.setOpaque(false);
+
+        // Botones Command (Deshacer / Rehacer)
+        btnDeshacer.setFocusPainted(false);
+        btnDeshacer.putClientProperty("JButton.buttonType", "roundRect");
+        btnDeshacer.addActionListener(e -> onDeshacer());
+
+        btnRehacer.setFocusPainted(false);
+        btnRehacer.putClientProperty("JButton.buttonType", "roundRect");
+        btnRehacer.addActionListener(e -> onRehacer());
 
         // Botón cambiar tema
         btnTema.setFocusPainted(false);
@@ -179,6 +203,8 @@ public class VentanaPrincipal extends JFrame {
         btnCambiarRol.putClientProperty("JButton.buttonType", "roundRect");
         btnCambiarRol.addActionListener(e -> cambiarRol());
 
+        pnlDer.add(btnDeshacer);
+        pnlDer.add(btnRehacer);
         pnlDer.add(btnTema);
         pnlDer.add(btnCambiarRol);
 
@@ -199,6 +225,7 @@ public class VentanaPrincipal extends JFrame {
             }
             SwingUtilities.updateComponentTreeUI(this);
             if (panelBitacora != null) panelBitacora.refrescar();
+            if (panelComandos != null) panelComandos.refrescar();
         } catch (Exception ex) {
             ex.printStackTrace();
         }
@@ -208,13 +235,16 @@ public class VentanaPrincipal extends JFrame {
         JPanel panel = new JPanel(new BorderLayout(10, 10));
         panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        panel.add(crearFormulario(), BorderLayout.NORTH);
+        JPanel norteCrud = new JPanel(new BorderLayout(8, 8));
+        norteCrud.add(crearFormulario(), BorderLayout.CENTER);
+        norteCrud.add(crearBarraEstadoAcademico(), BorderLayout.SOUTH);
+        panel.add(norteCrud, BorderLayout.NORTH);
 
         tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         tabla.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         tabla.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
         tabla.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        int[] anchos = {100, 130, 130, 190, 55, 55, 55, 80, 95, 55, 150};
+        int[] anchos = {95, 125, 125, 180, 50, 50, 50, 75, 90, 90, 50, 145};
         for (int i = 0; i < anchos.length; i++) {
             tabla.getColumnModel().getColumn(i).setPreferredWidth(anchos[i]);
         }
@@ -225,6 +255,36 @@ public class VentanaPrincipal extends JFrame {
         panel.add(scroll, BorderLayout.CENTER);
 
         return panel;
+    }
+
+    private JPanel crearBarraEstadoAcademico() {
+        JPanel barra = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        barra.setBorder(titulado("Estado Académico (Patrón State)"));
+
+        JLabel info = new JLabel("Cambiar estado del estudiante seleccionado:");
+        info.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        barra.add(info);
+
+        JButton btnActivar = boton("▶  Activar", new Color(46, 125, 50));
+        JButton btnSuspender = boton("⏸  Suspender", new Color(245, 124, 0));
+        JButton btnGraduar = boton("🎓  Graduar", new Color(106, 27, 154));
+        JButton btnRetirar = boton("🚪  Retirar", new Color(198, 40, 40));
+
+        btnActivar.addActionListener(e -> onCambiarEstado(TransicionEstado.ACTIVAR));
+        btnSuspender.addActionListener(e -> onCambiarEstado(TransicionEstado.SUSPENDER));
+        btnGraduar.addActionListener(e -> onCambiarEstado(TransicionEstado.GRADUAR));
+        btnRetirar.addActionListener(e -> onCambiarEstado(TransicionEstado.RETIRAR));
+
+        btnActivar.setToolTipText("State: reactiva un estudiante Suspendido o Retirado.");
+        btnSuspender.setToolTipText("State: suspende temporalmente y bloquea la edición.");
+        btnGraduar.setToolTipText("State: gradúa (Egresado) si está Activo y tiene promedio >= 14.00.");
+        btnRetirar.setToolTipText("State: retira al estudiante y bloquea la edición.");
+
+        barra.add(btnActivar);
+        barra.add(btnSuspender);
+        barra.add(btnGraduar);
+        barra.add(btnRetirar);
+        return barra;
     }
 
     private JPanel crearFormulario() {
@@ -253,6 +313,7 @@ public class VentanaPrincipal extends JFrame {
         agregarCampo(campos, gbc, "Promedio:", txtPromedio, fila, 2);
         fila++;
         agregarCampo(campos, gbc, "Resultado:", txtResultado, fila, 0);
+        agregarCampo(campos, gbc, "Estado (State):", txtEstadoAcademico, fila, 2);
         fila++;
 
         gbc.gridx = 0; gbc.gridy = fila; gbc.gridwidth = 4;
@@ -325,8 +386,7 @@ public class VentanaPrincipal extends JFrame {
             estado("✅ [RF-01] Estudiante '" + nombres + " " + apellidos + "' registrado con éxito.",
                     new Color(76, 175, 80));
             limpiarFormulario();
-            refrescarTabla();
-            panelFlyweight.actualizar();
+            sincronizarDespuesDeComando();
         } catch (SecurityException ex) {
             estado("🛡 [PROXY] " + ex.getMessage(), new Color(239, 83, 80));
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Acceso Denegado (Proxy)", JOptionPane.WARNING_MESSAGE);
@@ -353,7 +413,7 @@ public class VentanaPrincipal extends JFrame {
                 estado("✅ [RF-02] Estudiante ID=" + id + " actualizado (ID preservado).",
                         new Color(76, 175, 80));
                 limpiarFormulario();
-                refrescarTabla();
+                sincronizarDespuesDeComando();
             } else {
                 estado("⚠ No existe un estudiante con ID: " + id, new Color(255, 152, 0));
                 JOptionPane.showMessageDialog(this, "No se encontró el estudiante con ID: " + id,
@@ -362,6 +422,9 @@ public class VentanaPrincipal extends JFrame {
         } catch (SecurityException ex) {
             estado("🛡 [PROXY] " + ex.getMessage(), new Color(239, 83, 80));
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Acceso Denegado (Proxy)", JOptionPane.WARNING_MESSAGE);
+        } catch (IllegalStateException ex) {
+            estado("🔒 [STATE] " + ex.getMessage(), new Color(255, 152, 0));
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Restricción de Estado (State)", JOptionPane.WARNING_MESSAGE);
         } catch (Exception ex) {
             estado("⚠ [VALIDACIÓN] " + ex.getMessage(), new Color(255, 152, 0));
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
@@ -384,8 +447,7 @@ public class VentanaPrincipal extends JFrame {
             if (control.eliminarEstudiante(id)) {
                 estado("✅ [RF-03] Estudiante ID=" + id + " eliminado.", new Color(76, 175, 80));
                 limpiarFormulario();
-                refrescarTabla();
-                panelFlyweight.actualizar();
+                sincronizarDespuesDeComando();
             } else {
                 estado("⚠ No existe el estudiante con ID: " + id, new Color(255, 152, 0));
             }
@@ -395,6 +457,81 @@ public class VentanaPrincipal extends JFrame {
         } catch (Exception ex) {
             estado("⚠ " + ex.getMessage(), new Color(255, 152, 0));
         }
+    }
+
+    private void onCambiarEstado(TransicionEstado transicion) {
+        String id = txtId.getText().trim();
+        if (id.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Seleccione un estudiante de la tabla o ingrese su ID.",
+                    "ID Requerido", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        try {
+            String nuevoEstado = control.cambiarEstadoEstudiante(id, transicion);
+            estado("🔁 [STATE] Estudiante ID=" + id + " pasó a estado '" + nuevoEstado + "'.",
+                    new Color(156, 39, 176));
+            sincronizarDespuesDeComando();
+            Estudiante actualizado = control.buscarPorId(id);
+            if (actualizado != null) {
+                mostrarEstadoAcademico(actualizado.getNombreEstado());
+            }
+        } catch (SecurityException ex) {
+            estado("🛡 [PROXY] " + ex.getMessage(), new Color(239, 83, 80));
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Acceso Denegado (Proxy)", JOptionPane.WARNING_MESSAGE);
+        } catch (IllegalStateException ex) {
+            estado("⚠ [STATE] " + ex.getMessage(), new Color(255, 152, 0));
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Transición no permitida (State)", JOptionPane.WARNING_MESSAGE);
+        } catch (Exception ex) {
+            estado("⚠ " + ex.getMessage(), new Color(255, 152, 0));
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void onDeshacer() {
+        try {
+            String desc = control.deshacer();
+            estado("↩ [COMMAND] Deshecho: " + desc, new Color(255, 167, 38));
+            limpiarFormulario();
+            sincronizarDespuesDeComando();
+        } catch (SecurityException ex) {
+            estado("🛡 [PROXY] " + ex.getMessage(), new Color(239, 83, 80));
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Acceso Denegado (Proxy)", JOptionPane.WARNING_MESSAGE);
+        } catch (Exception ex) {
+            estado("⚠ [COMMAND] " + ex.getMessage(), new Color(255, 152, 0));
+        }
+    }
+
+    private void onRehacer() {
+        try {
+            String desc = control.rehacer();
+            estado("↪ [COMMAND] Rehecho: " + desc, new Color(66, 165, 245));
+            limpiarFormulario();
+            sincronizarDespuesDeComando();
+        } catch (SecurityException ex) {
+            estado("🛡 [PROXY] " + ex.getMessage(), new Color(239, 83, 80));
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Acceso Denegado (Proxy)", JOptionPane.WARNING_MESSAGE);
+        } catch (Exception ex) {
+            estado("⚠ [COMMAND] " + ex.getMessage(), new Color(255, 152, 0));
+        }
+    }
+
+    private void sincronizarDespuesDeComando() {
+        refrescarTabla();
+        panelFlyweight.actualizar();
+        panelBitacora.refrescar();
+        panelComandos.refrescar();
+        actualizarBotonesCommand();
+    }
+
+    private void actualizarBotonesCommand() {
+        btnDeshacer.setEnabled(control.puedeDeshacer());
+        btnRehacer.setEnabled(control.puedeRehacer());
+        btnDeshacer.setToolTipText(control.puedeDeshacer()
+                ? "Deshacer: " + control.getDescripcionDeshacer()
+                : "No hay operaciones para deshacer");
+        btnRehacer.setToolTipText(control.puedeRehacer()
+                ? "Rehacer: " + control.getDescripcionRehacer()
+                : "No hay operaciones para rehacer");
     }
 
     private void cambiarRol() {
@@ -416,7 +553,7 @@ public class VentanaPrincipal extends JFrame {
                     e.getId(), e.getApellidos(), e.getNombres(), e.getEmail(),
                     formatearNota(e.getNotaP1()), formatearNota(e.getNotaP2()),
                     formatearNota(e.getNotaP3()), e.getPromedioFormateado(),
-                    e.getResultado(), e.getEdad(), e.getCarrera().getNombre()
+                    e.getResultado(), e.getNombreEstado(), e.getEdad(), e.getCarrera().getNombre()
             });
         }
     }
@@ -426,10 +563,7 @@ public class VentanaPrincipal extends JFrame {
         if (fila < 0) return;
 
         String id = (String) modeloTabla.getValueAt(fila, 0);
-        Estudiante seleccionado = control.listarTodos().stream()
-                .filter(e -> e.getId().equals(id))
-                .findFirst()
-                .orElse(null);
+        Estudiante seleccionado = control.buscarPorId(id);
         if (seleccionado == null) return;
 
         txtId.setText(seleccionado.getId());
@@ -449,6 +583,27 @@ public class VentanaPrincipal extends JFrame {
             }
         }
         actualizarPromedio();
+        mostrarEstadoAcademico(seleccionado.getNombreEstado());
+    }
+
+    private void mostrarEstadoAcademico(String nombreEstado) {
+        txtEstadoAcademico.setText(nombreEstado);
+        switch (nombreEstado) {
+            case "Activo":
+                txtEstadoAcademico.setForeground(new Color(76, 175, 80));
+                break;
+            case "Suspendido":
+                txtEstadoAcademico.setForeground(new Color(255, 152, 0));
+                break;
+            case "Egresado":
+                txtEstadoAcademico.setForeground(new Color(171, 71, 188));
+                break;
+            case "Retirado":
+                txtEstadoAcademico.setForeground(new Color(239, 83, 80));
+                break;
+            default:
+                txtEstadoAcademico.setForeground(UIManager.getColor("TextField.foreground"));
+        }
     }
 
     private void actualizarPromedio() {
@@ -503,6 +658,7 @@ public class VentanaPrincipal extends JFrame {
         txtPromedio.setText("");
         txtResultado.setText("");
         txtResultado.setForeground(UIManager.getColor("TextField.foreground"));
+        mostrarEstadoAcademico("Activo");
         spnEdad.setValue(20);
         cbxCarrera.setSelectedIndex(0);
         tabla.clearSelection();
