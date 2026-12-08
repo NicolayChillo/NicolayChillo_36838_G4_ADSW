@@ -7,7 +7,7 @@ echo ========================================================
 cd /d "%~dp0"
 if not exist bin mkdir bin
 
-javac -encoding UTF-8 -cp "lib/flatlaf-3.5.4.jar;src" -d bin -sourcepath src src/modelo/*.java src/datos/*.java src/logica/*.java src/presentacion/reportes/*.java src/presentacion/*.java
+javac -encoding UTF-8 -cp "lib/flatlaf-3.5.4.jar;src" -d bin -sourcepath src src/modelo/*.java src/datos/*.java src/logica/*.java src/logica/iterador/*.java src/presentacion/reportes/*.java src/presentacion/mediador/*.java src/presentacion/*.java
 
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] La compilación falló.

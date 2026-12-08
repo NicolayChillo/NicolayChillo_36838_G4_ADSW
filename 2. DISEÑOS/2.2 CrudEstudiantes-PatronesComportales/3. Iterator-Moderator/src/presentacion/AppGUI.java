@@ -8,7 +8,9 @@ import java.awt.*;
 /**
  * Punto de entrada con interfaz gráfica moderna usando FlatLaf (Dark/Light).
  *
- * Mantiene intacto el MVC y los patrones estructurales:
+ * Mantiene intacto el MVC y los patrones aplicados:
+ *  - Iterator: CatalogoEstudiantes y sus iteradores concretos
+ *  - Mediator: MediadorVentana coordina los colegas de la vista
  *  - Proxy: ProxyRepositorioEstudiante
  *  - Flyweight: FabricaCarreras / Carrera
  *  - Bridge: ReporteEstudiantes x FormatoSalida

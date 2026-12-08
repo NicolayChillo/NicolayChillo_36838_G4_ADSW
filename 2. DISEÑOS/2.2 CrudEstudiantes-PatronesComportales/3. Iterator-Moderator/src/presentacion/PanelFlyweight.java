@@ -9,7 +9,6 @@ import javax.swing.*;
 import javax.swing.border.TitledBorder;
 import javax.swing.table.*;
 import java.awt.*;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -100,10 +99,13 @@ public class PanelFlyweight extends JPanel {
             });
         }
 
-        // Estudiantes con su hashCode de Carrera
+        // Estudiantes con su hashCode de Carrera (PATRON ITERATOR)
         modeloEstudiante.setRowCount(0);
-        List<Estudiante> lista = control.listarTodos();
-        for (Estudiante e : lista) {
+        int estudiantes = 0;
+        var iterador = control.iteradorTodos();
+        while (iterador.tieneSiguiente()) {
+            Estudiante e = iterador.siguiente();
+            estudiantes++;
             modeloEstudiante.addRow(new Object[]{
                     e.getNombreCompleto() + " (" + e.getId() + ")",
                     e.getCarrera().getCodigo() + " – " + e.getCarrera().getNombre(),
@@ -114,7 +116,6 @@ public class PanelFlyweight extends JPanel {
         // Stats
         int solicitudes = FabricaCarreras.getSolicitudes();
         int instancias  = FabricaCarreras.getInstanciasCreadas();
-        int estudiantes = lista.size();
         lblStats.setText(String.format(
                 "<html>&nbsp;&nbsp;Solicitudes a la fábrica: <b>%d</b> &nbsp;|&nbsp; "
                 + "Objetos Carrera creados: <b>%d</b> &nbsp;|&nbsp; "

@@ -1,13 +1,11 @@
 package presentacion;
 
 import logica.ControlEstudiante;
-import modelo.Estudiante;
 import presentacion.reportes.*;
 
 import javax.swing.*;
 import javax.swing.border.TitledBorder;
 import java.awt.*;
-import java.util.List;
 
 /**
  * Panel de Reporte — expone el PATRÓN BRIDGE en la GUI.
@@ -99,8 +97,8 @@ public class PanelReporte extends JPanel {
     }
 
     private void generarReporte() {
-        List<Estudiante> lista = control.listarTodos();
-        if (lista.isEmpty()) {
+        // PATRON ITERATOR: el panel ya no recibe una List, pide un iterador.
+        if (!control.iteradorTodos().tieneSiguiente()) {
             txtSalida.setText("No hay estudiantes registrados todavía.");
             return;
         }
@@ -118,9 +116,10 @@ public class PanelReporte extends JPanel {
                 : new ReporteCompleto(formato);
 
         lblBridge.setText("Bridge: " + reporte.getClass().getSimpleName()
-                + " ↔ " + formato.getClass().getSimpleName());
+                + " ↔ " + formato.getClass().getSimpleName()
+                + "  ·  Iterator: recorre estudiantes sin exponer la List");
 
-        txtSalida.setText(reporte.generar(lista));
+        txtSalida.setText(reporte.generar(control.iteradorTodos()));
         txtSalida.setCaretPosition(0);
     }
 
