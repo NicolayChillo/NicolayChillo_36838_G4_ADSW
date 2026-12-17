@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Inicia sesión o crea tu cuenta en SIV-SACHA.">
+  <title>Acceso | SIV-SACHA</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body data-pagina="login">
+
+  <header id="header-app"></header>
+
+  <main class="auth">
+    <div class="contenedor auth__grid">
+
+      <section class="auth__intro" aria-labelledby="titulo-acceso">
+        <span class="eyebrow">Tu cuenta</span>
+        <h1 id="titulo-acceso">Bienvenido a SIV-SACHA</h1>
+        <p class="auth__intro-texto">
+          Ingresa con tu cuenta para continuar. Los administradores acceden al
+          panel de inventario; los clientes vuelven al catálogo.
+        </p>
+
+        <ul class="lista-beneficios">
+          <li><span aria-hidden="true">🌿</span> Registro de clientes con validación de datos.</li>
+          <li><span aria-hidden="true">🔐</span> Inicio y cierre de sesión con roles.</li>
+          <li><span aria-hidden="true">📦</span> Panel exclusivo para administradores.</li>
+        </ul>
+
+        <div class="demo-cuentas">
+          <strong>Cuentas de prueba</strong>
+          <p><span>Admin</span> admin@sivsacha.com · admin123</p>
+          <p><span>Cliente</span> cliente@sivsacha.com · cliente123</p>
+        </div>
+      </section>
+
+      <section class="auth-card" aria-label="Formulario de acceso">
+        <div class="tabs" role="tablist" aria-label="Iniciar sesión o registrarse">
+          <button type="button" class="tab tab--activo" role="tab" id="tab-login"
+                  aria-selected="true" aria-controls="panel-login" data-vista="login">
+            Iniciar sesión
+          </button>
+          <button type="button" class="tab" role="tab" id="tab-registro"
+                  aria-selected="false" aria-controls="panel-registro" tabindex="-1" data-vista="registro">
+            Crear cuenta
+          </button>
+        </div>
+
+        <div id="mensaje-auth" class="mensaje" role="status" aria-live="polite" hidden></div>
+
+        <!-- Inicio de sesión -->
+        <div id="panel-login" role="tabpanel" aria-labelledby="tab-login" data-panel="login">
+          <h2 class="auth-card__titulo">Iniciar sesión</h2>
+          <p class="auth-card__nota">Usa tu correo y contraseña registrados.</p>
+
+          <form id="form-login" class="formulario" novalidate>
+            <div class="campo">
+              <label for="login-correo">Correo electrónico</label>
+              <input type="email" id="login-correo" name="correo" autocomplete="email"
+                     placeholder="tucorreo@ejemplo.com" required>
+            </div>
+
+            <div class="campo">
+              <label for="login-password">Contraseña</label>
+              <input type="password" id="login-password" name="password" autocomplete="current-password"
+                     placeholder="Tu contraseña" required>
+            </div>
+
+            <button type="submit" class="btn btn--primario btn--bloque">Ingresar</button>
+          </form>
+        </div>
+
+        <!-- Registro de clientes -->
+        <div id="panel-registro" role="tabpanel" aria-labelledby="tab-registro" data-panel="registro" hidden>
+          <h2 class="auth-card__titulo">Crear cuenta</h2>
+          <p class="auth-card__nota">Regístrate como cliente para ser parte de SIV-SACHA.</p>
+
+          <form id="form-registro" class="formulario" novalidate>
+            <div class="formulario__grid">
+              <div class="campo">
+                <label for="registro-nombres">Nombres</label>
+                <input type="text" id="registro-nombres" name="nombres" autocomplete="given-name"
+                       placeholder="Ej. María Fernanda" required>
+              </div>
+
+              <div class="campo">
+                <label for="registro-apellidos">Apellidos</label>
+                <input type="text" id="registro-apellidos" name="apellidos" autocomplete="family-name"
+                       placeholder="Ej. Quishpe" required>
+              </div>
+            </div>
+
+            <div class="campo">
+              <label for="registro-correo">Correo electrónico</label>
+              <input type="email" id="registro-correo" name="correo" autocomplete="email"
+                     placeholder="tucorreo@ejemplo.com" required>
+            </div>
+
+            <div class="campo">
+              <label for="registro-password">Contraseña</label>
+              <input type="password" id="registro-password" name="password" autocomplete="new-password"
+                     placeholder="Mínimo 6 caracteres" required>
+              <small class="campo__ayuda">La contraseña debe tener al menos 6 caracteres.</small>
+            </div>
+
+            <button type="submit" class="btn btn--primario btn--bloque">Crear cuenta</button>
+          </form>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="contenedor footer__inner">
+      <div class="footer__marca">
+        <strong>SIV-SACHA</strong>
+        <span>Sacha Amazonic Products</span>
+      </div>
+      <p class="footer__nota">
+        Prototipo académico · Sprint 1 · HTML5, CSS3 y JavaScript Vanilla
+      </p>
+      <p class="footer__copy">© 2026 SIV-SACHA. Todos los derechos reservados.</p>
+    </div>
+  </footer>
+
+  <script src="js/datos/StorageAdapter.js"></script>
+  <script src="js/datos/seedData.js"></script>
+  <script src="js/negocio/modelos.js"></script>
+  <script src="js/negocio/AuthService.js"></script>
+  <script src="js/negocio/ProductService.js"></script>
+  <script src="js/presentacion/navUI.js"></script>
+  <script src="js/presentacion/authUI.js"></script>
+</body>
+</html>
